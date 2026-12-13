@@ -138,7 +138,9 @@ export default function SessionScreen() {
     }
     setHasGreeted(true);
 
-    fetchUserProfile(null).then((profile) => {
+    const owner = useAuthStore.getState().user?.id;
+    fetchUserProfile(owner ?? null).then((profile) => {
+      if (useAuthStore.getState().user?.id !== owner) return;
       setProfileSummary(profile.summary);
       setRecentHistory(profile.recentHistory);
     });

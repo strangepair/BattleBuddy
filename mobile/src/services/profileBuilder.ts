@@ -55,7 +55,9 @@ export async function fetchUserProfile(userIdArg: string | null): Promise<UserPr
         fetch(`${ApiConfig.CHAT_URL}/context/profile/${encodeURIComponent(userId)}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         }),
-        fetch(`${ApiConfig.CHAT_URL}/events?userId=${encodeURIComponent(userId)}&eventTypes=session&limit=100`),
+        fetch(`${ApiConfig.CHAT_URL}/events?userId=${encodeURIComponent(userId)}&eventTypes=session&limit=100`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }),
       ]);
 
       if (profileRes.ok) {

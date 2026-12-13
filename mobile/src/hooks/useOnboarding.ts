@@ -17,12 +17,17 @@ export const useOnboardingStore = create<OnboardingState>((set) => ({
   complete: null,
 
   _hydrate: async () => {
-    const val = await AsyncStorage.getItem(scopedKey(KEY));
+    const key = scopedKey(KEY);
+    set({ complete: null });
+    const val = await AsyncStorage.getItem(key).catch(() => null);
+    if (key !== scopedKey(KEY)) return;
     set({ complete: val === 'true' });
   },
 
   markComplete: async () => {
-    await AsyncStorage.setItem(scopedKey(KEY), 'true');
+    const key = scopedKey(KEY);
+    await AsyncStorage.setItem(key, 'true');
+    if (key !== scopedKey(KEY)) return;
     set({ complete: true });
   },
 

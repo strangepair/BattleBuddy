@@ -13,7 +13,7 @@ import { reconnectRealtime } from '../../src/services/realtimeClient';
 import { supabase } from '../../src/services/supabase';
 import { startRiskWindowMonitor } from '../../src/services/engagementEngine';
 import { useSessionStore, hydrateSessionStore } from '../../src/stores/sessionStore';
-import { hydrateSettingsStore } from '../../src/stores/settingsStore';
+import { hydrateSettingsStore, useSettingsStore } from '../../src/stores/settingsStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { ApiConfig } from '../../src/config';
 import MenuOverlay, { type MenuKey } from '../../src/components/common/MenuOverlay';
@@ -38,11 +38,18 @@ export default function AppLayout() {
   // data is namespaced per signed-in user (see scopedStorage.ts), so re-run
   // whenever the user changes (sign-in/sign-out/switch accounts) rather than
   // once ever, or a new user would see the previous user's cached data.
-  const [hydrated, setHydrated] = useState(false);
+  const account = authUser?.id ?? null;
+  const [hydratedFor, setHydratedFor] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     if (authLoading) return;
-    Promise.all([hydrateSessionStore(), hydrateSettingsStore()]).then(() => setHydrated(true));
-  }, [authLoading, authUser?.id]);
+    let live = true;
+    useSessionStore.setState(useSessionStore.getInitialState());
+    useSettingsStore.setState(useSettingsStore.getInitialState());
+    Promise.all([hydrateSessionStore(), hydrateSettingsStore()]).then(() => {
+      if (live) setHydratedFor(account);
+    });
+    return () => { live = false; };
+  }, [authLoading, account]);
 
   useEffect(() => {
     if (!FeatureFlags.offlineResilience) return;
@@ -170,7 +177,7 @@ export default function AppLayout() {
   }, [closeMenu]);
 
   // Don't render drawer until onboarding state is known
-  if (authLoading || onboardingComplete === null || !hydrated) return null;
+  if (authLoading || onboardingComplete === null || hydratedFor !== account) return null;
 
   return (
     <>

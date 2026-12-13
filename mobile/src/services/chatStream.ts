@@ -1,3 +1,4 @@
+import { getAuthToken } from './supabase';
 import { ApiConfig } from '../config';
 
 function getTimezone(): string {
@@ -39,9 +40,10 @@ export async function streamChatTurn(
   else signal.addEventListener('abort', onExternalAbort);
 
   try {
+    const token = options.userId ? await getAuthToken() : null;
     const res = await fetch(`${ApiConfig.CHAT_URL}/session/turn`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
       body: JSON.stringify({
         messages: options.messages,
         profile: options.profile,

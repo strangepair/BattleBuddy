@@ -363,6 +363,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
 // Hydrate persisted fields on app start
 export async function hydrateSessionStore(): Promise<void> {
+  const scope = scopedKey(PERSIST_KEYS.sessionCount);
   try {
     const [countStr, profile, history, lastMsgs, reportsStr] = await Promise.all([
       AsyncStorage.getItem(scopedKey(PERSIST_KEYS.sessionCount)),
@@ -379,6 +380,7 @@ export async function hydrateSessionStore(): Promise<void> {
     if (reportsStr) {
       try {
         const { buildLocalProfile } = await import('../services/outcomeRecorder');
+        if (scope !== scopedKey(PERSIST_KEYS.sessionCount)) return;
         const reports = JSON.parse(reportsStr);
         if (reports.length > 0) {
           const built = buildLocalProfile(reports);
@@ -390,10 +392,7 @@ export async function hydrateSessionStore(): Promise<void> {
       } catch {}
     }
 
-    console.warn(`[HYDRATE] Session count: ${countStr || '0'}`);
-    console.warn(`[HYDRATE] Profile: ${finalProfile.substring(0, 200)}`);
-    console.warn(`[HYDRATE] Reports in storage: ${reportsStr ? JSON.parse(reportsStr).length : 0}`);
-
+    if (scope !== scopedKey(PERSIST_KEYS.sessionCount)) return;
     useSessionStore.setState({
       sessionCount: countStr ? parseInt(countStr, 10) : 0,
       profileSummary: finalProfile,

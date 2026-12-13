@@ -15,7 +15,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
 import { AccessToken } from 'livekit-server-sdk';
-import { activeModule, moduleGuidance, publicModule } from './companionModules.js';
+import { activeModule, moduleGuidance, publicModule, feedbackContext } from './companionModules.js';
 import { sendPush, isQuietHours, pickNudgeMessage } from './notifications.js';
 import { analyzeAndUpdate, buildProfileSummary, buildLifeArchitectureSummary, buildCurrentGoal, lookupProfileField, loadProfile, seedProfile, mergeProfiles, resolveUserId, saveRawTranscript, appendTranscriptMessages, replaceProfile, persistProfile, findActiveRiskWindow, computeJourneyPhase, buildAdminInjections, buildInsightsFeedback } from './contextAgent.js';
 import { handleAdminConsole } from './admin-api.js';
@@ -657,9 +657,21 @@ async function buildLastEventAwareness(rawUserId, timezone = DEFAULT_TZ) {
     // version queried the single most recent row with NO type filter, so the
     // "last event" was nearly always a session_report — and BB was left to
     // improvise counts and gaps from conversation memory.
-    const rows = await fetchUsageFactRows(userId, timezone);
-    const line = renderUsageFactsLine(deriveUsageFacts(rows, timezone));
-    if (line) parts.push(line);
+    const [facts, feedback] = await Promise.allSettled([
+      fetchUsageFactRows(userId, timezone),
+      Promise.race([
+        queryEvents(userId, { eventTypes: ['routine_feedback'], limit: 100, timezone }),
+        new Promise(resolve => setTimeout(() => resolve([]), 350)),
+      ]),
+    ]);
+    if (facts.status === 'fulfilled') {
+      const line = renderUsageFactsLine(deriveUsageFacts(facts.value, timezone));
+      if (line) parts.push(line);
+    }
+    if (feedback.status === 'fulfilled') {
+      const summary = feedbackContext(activeModule, feedback.value);
+      if (summary) parts.push(summary);
+    }
   } catch {}
 
   try {
@@ -1461,6 +1473,12 @@ const server = createServer(async (req, res) => {
     try {
       const { messages, profile, trigger_context, recent_history, userId, timezone, sessionId, devMode } = JSON.parse(body);
 
+      // An identified request may load private history and write events.
+      // Check the signed-in owner before any profile or memory access.
+      if (userId) {
+        const auth = await authorizeProfileAccess(req, userId);
+        if (!auth.ok) return send401(res, auth.status, auth.error);
+      }
       // Use the context agent's profile if available, fall back to client-provided.
       // Anonymous fallback must NOT be 'default' — that aliases to the founder's
       // profile (resolveUserId), which would hand his history to any client
@@ -1505,8 +1523,9 @@ const server = createServer(async (req, res) => {
       const lastEventAwareness = await buildLastEventAwareness(effectiveUserId, effectiveTimezone);
 
       // Fire-and-forget — never let summarization delay this turn's first token.
-      maybeSummarizeMidSession(sessionId, messages);
-      const sessionMemory = sessionId ? midSessionSummaries.get(sessionId)?.summary : null;
+      const summaryKey = sessionId ? JSON.stringify([effectiveUserId, sessionId]) : null;
+      if (summaryKey) maybeSummarizeMidSession(summaryKey, messages);
+      const sessionMemory = summaryKey ? midSessionSummaries.get(summaryKey)?.summary : null;
 
       const systemPrompt = buildSystemPrompt({
         profile: factsProfile || finalProfile,
@@ -1562,6 +1581,10 @@ const server = createServer(async (req, res) => {
 
     try {
       const { room, identity, context, sessionCount, profile, recentHistory, triggerContext, priorMessages, timezone, devMode, sessionId: clientSessionId } = JSON.parse(body);
+      if (identity) {
+        const auth = await authorizeProfileAccess(req, identity);
+        if (!auth.ok) return send401(res, auth.status, auth.error);
+      }
       const apiKey = process.env.LIVEKIT_API_KEY;
       const apiSecret = process.env.LIVEKIT_API_SECRET;
 
