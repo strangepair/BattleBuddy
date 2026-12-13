@@ -72,7 +72,7 @@ export function isQuietHours(quietStart, quietEnd, timezone) {
     timeZone: timezone,
     hour: 'numeric',
     minute: 'numeric',
-    hour12: false,
+    hourCycle: 'h23',
   });
 
   const parts = formatter.formatToParts(now);

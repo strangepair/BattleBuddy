@@ -472,7 +472,7 @@ function migrateProfile(profile) {
   if (!Array.isArray(profile.activity_log)) profile.activity_log = [];
   if (!Array.isArray(profile.risk_windows)) profile.risk_windows = [];
   if (!Array.isArray(profile.session_history)) profile.session_history = [];
-  backfillSessionHistory(profile);
+  // Missing history stays empty. Only this account’s sessions may populate it.
   // Ensure life_architecture exists
   if (!profile.life_architecture || typeof profile.life_architecture !== 'object') {
     profile.life_architecture = {
@@ -501,74 +501,6 @@ function migrateProfile(profile) {
     }
   }
   return profile;
-}
-
-/**
- * One-time backfill of session_history from existing profile data.
- * Recovers what it can from life_context session notes and extraction timestamps.
- * Idempotent — skips if session_history already has entries.
- */
-function backfillSessionHistory(profile) {
-  if (profile.session_history && profile.session_history.length > 0) return;
-  if (!profile.session_history) profile.session_history = [];
-
-  // Sessions 1-34: no individual data recoverable
-  profile.session_history.push({
-    sessions: '1-34',
-    date_range: 'before 2026-06-24',
-    summary: 'No session-level records exist for these sessions. Profile facts were captured but session dates, topics, and chronology were not tracked.',
-    gap: true,
-  });
-
-  // Sessions 35-38: recoverable from life_context notes
-  profile.session_history.push({
-    session: 35,
-    date: '2026-06-24',
-    summary: 'Memory probe session. Mike opened with Alec/Chantix test — BB failed, said Alec has a prescription when he does not. Mike corrected twice in same exchange. Extremely short, no other topics.',
-    key_moments: ['Chantix correction failed again', 'trust erosion on specific detail'],
-    mood: 'frustrated',
-  });
-
-  profile.session_history.push({
-    session: 36,
-    date: '2026-06-24',
-    summary: 'Memory probe — BB passed. Mike tested Alec/Chantix and Strange Pair recall. First recorded approval of BB memory. Mike began asking about daily routine and quit progress before session cut off.',
-    key_moments: ['trust inflection point', 'first memory approval', 'daily routine question raised'],
-    mood: 'cautious→satisfied',
-  });
-
-  profile.session_history.push({
-    session: 37,
-    date: '2026-06-24',
-    summary: 'Extremely short. BB interrupted Mike mid-sentence on opening memory probe. Mike tried again. BB admitted no transcript but recited profile facts. No substantive content exchanged.',
-    key_moments: ['BB interruption failure mode', 'content library reframed as supplemental'],
-    mood: 'corrective',
-  });
-
-  profile.session_history.push({
-    session: 38,
-    date: '2026-06-24',
-    summary: 'Shortest session on record — one exchange. Mike asked "Remember the rule of three?" BB admitted ignorance. Mike did not explain. Rule of three remains undefined.',
-    key_moments: ['rule of three probed', 'BB admitted gap honestly'],
-    mood: 'testing',
-  });
-
-  // Sessions 39+ on June 26: recoverable from extraction timestamp clusters
-  profile.session_history.push({
-    sessions: '39-~60',
-    date: '2026-06-25',
-    date_range: '2026-06-25 to 2026-06-26',
-    summary: 'Multiple sessions across two days. June 26 included gym session (~4:27 PM), CASTECH/KazTech meeting confirmed as Thursday. Quit journey data, trigger mapping, and risk windows captured. Detailed session-level records not available.',
-    gap: true,
-  });
-
-  // Mark the boundary
-  profile.session_history.push({
-    session: null,
-    date: '2026-06-27',
-    summary: '── Session history recording begins here. All sessions from this point forward are individually tracked. ──',
-    boundary: true,
-  });
 }
 
 /**

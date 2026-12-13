@@ -225,6 +225,11 @@ except Exception as _tz_err:
 _base = Path(os.environ.get("APP_BASE", Path(__file__).parent.parent))
 
 FALLBACK_PROMPT = (_base / "server" / "prompts" / "system.battlebuddy.md").read_text()
+with (_base / "server" / "prompts" / "modules" / "quit-smoking.json").open(encoding="utf-8") as _file:
+    _module = json.load(_file)
+FALLBACK_PROMPT = FALLBACK_PROMPT.replace(
+    "{{module_guidance}}", "\n".join([_module["title"], *_module["guidance"]])
+)
 FALLBACK_PROMPT = FALLBACK_PROMPT.replace("{{profile}}", "New user.")
 FALLBACK_PROMPT = FALLBACK_PROMPT.replace("{{trigger_context}}", "User opened a voice session.")
 FALLBACK_PROMPT = FALLBACK_PROMPT.replace("{{recent_history}}", "No prior history.")

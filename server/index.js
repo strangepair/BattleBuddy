@@ -15,6 +15,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
 import { AccessToken } from 'livekit-server-sdk';
+import { activeModule, moduleGuidance, publicModule } from './companionModules.js';
 import { sendPush, isQuietHours, pickNudgeMessage } from './notifications.js';
 import { analyzeAndUpdate, buildProfileSummary, buildLifeArchitectureSummary, buildCurrentGoal, lookupProfileField, loadProfile, seedProfile, mergeProfiles, resolveUserId, saveRawTranscript, appendTranscriptMessages, replaceProfile, persistProfile, findActiveRiskWindow, computeJourneyPhase, buildAdminInjections, buildInsightsFeedback } from './contextAgent.js';
 import { handleAdminConsole } from './admin-api.js';
@@ -210,6 +211,7 @@ function buildSystemPrompt({
     (triggerContext ? ` ${triggerContext}` : '');
   const systemPromptTemplate = readFileSync(systemPromptPath, 'utf-8');
   let prompt = systemPromptTemplate
+    .replace('{{module_guidance}}', () => moduleGuidance(activeModule))
     .replace('{{current_goal}}', currentGoal || 'Build a living map of this person through observation, not interrogation.')
     .replace('{{profile}}', profile || 'New user — no history yet.')
     .replace('{{trigger_context}}', timeContext)
@@ -382,7 +384,7 @@ const AGENT_TOOLS = [
       properties: {
         query: {
           type: 'string',
-          description: "Keywords to search for (topics, names, phrases the user used). E.g. 'Alec Chantix', 'garage container', 'car wash cigarette'.",
+          description: "Keywords to search for (topics, names, phrases the user used). E.g. 'morning break', 'after lunch', 'evening walk'.",
         },
         date: {
           type: 'string',
@@ -1444,6 +1446,12 @@ const server = createServer(async (req, res) => {
       res.writeHead(500, { ...CORS, 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: err.message }));
     }
+  }
+
+  // Public, versioned content only. Feedback uses the authenticated events API.
+  if (req.method === 'GET' && req.url === '/companion/module') {
+    res.writeHead(200, { ...CORS, 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(publicModule(activeModule)));
   }
 
   if (req.method === 'POST' && req.url === '/session/turn') {
@@ -3928,12 +3936,22 @@ async function runNudgeSweep() {
     const userId = file.replace('.json', '');
     try {
       const profile = loadProfile(userId);
-      const timezone = profile.timezone || DEFAULT_TZ;
       const windows = profile.risk_windows || [];
       if (!windows.length) continue;
 
-      // Quiet hours (default 22:00–08:00 local)
-      if (isQuietHours('22:00', '08:00', timezone)) continue;
+      // The scheduler must honor the same opt-out and local quiet hours
+      // as /nudge/send. A failed preference lookup is not permission.
+      const prefRes = await fetch(
+        `${supabaseUrl}/rest/v1/notification_preferences?user_id=eq.${encodeURIComponent(userId)}&select=check_in_enabled,quiet_start,quiet_end,timezone`,
+        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+      );
+      if (!prefRes.ok) continue;
+      const preferences = await prefRes.json();
+      if (!Array.isArray(preferences) || preferences.length !== 1) continue;
+      const [prefs] = preferences;
+      if (prefs.check_in_enabled !== true) continue;
+      const timezone = prefs.timezone || profile.timezone || DEFAULT_TZ;
+      if (isQuietHours(prefs.quiet_start || '22:00', prefs.quiet_end || '08:00', timezone)) continue;
 
       // Rate limits
       const now = Date.now();
@@ -3948,7 +3966,7 @@ async function runNudgeSweep() {
 
       // Is this hour a learned risk window?
       const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: timezone, hour: 'numeric', hour12: false, weekday: 'short',
+        timeZone: timezone, hour: 'numeric', hourCycle: 'h23', weekday: 'short',
       }).formatToParts(new Date());
       const hour = parseInt(parts.find(p => p.type === 'hour')?.value || '-1', 10);
       const dayIdx = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -3968,15 +3986,18 @@ async function runNudgeSweep() {
       const tokens = tokensRes.ok ? await tokensRes.json() : [];
       if (!Array.isArray(tokens) || tokens.length === 0) continue;
 
-      const message = pickNudgeMessage('check_in', {
-        anomalyContext: { trigger_type: 'risk_window' },
-        riskMessage: match.source
-          ? `This is usually a tough window for you (${match.source}). What's happening right now?`
-          : undefined,
-      });
+      // A lock screen is a shared surface. Keep private triggers inside the app.
+      const message = {
+        title: 'BattleBuddy',
+        body: 'Have a minute together?',
+        data: { type: 'risk_window', route: 'chat' },
+      };
+      let accepted = false;
       for (const { token } of tokens) {
-        await sendPush(token, message);
+        const ticket = await sendPush(token, message);
+        if (ticket?.data?.status === 'ok') accepted = true;
       }
+      if (!accepted) continue;
 
       profile.last_nudge_at = new Date().toISOString();
       if (!Array.isArray(profile.nudge_log)) profile.nudge_log = [];
