@@ -8,20 +8,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { activeModule, selectedMomentsKey } from '../../src/modules/active';
+import { useAuthStore } from '../../src/stores/authStore';
 import { BBMascot } from '../../src/components/mascot';
 import { useOnboarding } from '../../src/hooks/useOnboarding';
 import { Colors, Spacing, Radii } from '../../src/theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-const TRIGGERS = [
-  { key: 'stress', label: 'Stress', icon: '😤' },
-  { key: 'boredom', label: 'Boredom', icon: '😐' },
-  { key: 'social', label: 'Social situations', icon: '🍻' },
-  { key: 'morning_coffee', label: 'Morning coffee', icon: '☕' },
-  { key: 'after_meals', label: 'After meals', icon: '🍽' },
-  { key: 'driving', label: 'Driving', icon: '🚗' },
-];
+const TRIGGERS = activeModule.triggers;
 
 type Step = 'welcome' | 'habit' | 'triggers';
 
@@ -40,6 +36,12 @@ export default function OnboardingScreen() {
   }, []);
 
   const handleFinish = useCallback(async () => {
+    const userId = useAuthStore.getState().user?.id;
+    if (userId) {
+      await AsyncStorage.setItem(selectedMomentsKey(userId, activeModule.id),
+        JSON.stringify([...selectedTriggers])).catch(() => {});
+      if (useAuthStore.getState().user?.id !== userId) return;
+    }
     await markComplete();
   }, [markComplete]);
 
@@ -68,14 +70,14 @@ export default function OnboardingScreen() {
           <View style={styles.habitCard}>
             <Text style={styles.habitIcon}>🚭</Text>
             <View style={styles.habitInfo}>
-              <Text style={styles.habitTitle}>Quitting smoking / vaping</Text>
+              <Text style={styles.habitTitle}>{activeModule.title}</Text>
               <Text style={styles.habitSubtitle}>
-                Nicotine urges are frequent — that gives us lots of chances to practice resisting together.
+                {activeModule.introduction}
               </Text>
             </View>
           </View>
           <Text style={styles.caption}>
-            More habits coming soon. For now, the app is tuned for nicotine.
+            You choose what progress looks like.
           </Text>
           <TouchableOpacity style={styles.primaryButton} onPress={() => setStep('triggers')} activeOpacity={0.8}>
             <Text style={styles.primaryButtonText}>That's me</Text>
@@ -88,7 +90,7 @@ export default function OnboardingScreen() {
           <Text style={styles.stepLabel}>STEP 2 OF 2</Text>
           <Text style={styles.heading}>What usually sets it off?</Text>
           <Text style={styles.body}>
-            Select your biggest triggers. This helps me know when to check in.
+            Choose moments to show first when you want a break. You can skip this.
           </Text>
           <View style={styles.triggerGrid}>
             {TRIGGERS.map(({ key, label, icon }) => (

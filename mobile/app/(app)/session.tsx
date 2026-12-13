@@ -34,6 +34,7 @@ import { FeatureFlags } from '../../src/config';
 import { useSessionChat } from '../../src/hooks/useSessionChat';
 import { useEngagementEngine } from '../../src/services/engagementEngine';
 import { fetchUserProfile } from '../../src/services/profileBuilder';
+import { activeModule } from '../../src/modules/active';
 import type { BreathingReport } from '../../src/components/session/BreathingCard';
 import { logEvent, recordEvent } from '../../src/services/eventService';
 import { Colors } from '../../src/theme';
@@ -53,8 +54,7 @@ const QL_LABEL: Record<Exclude<QuickLogKind, 'urge'>, string> = {
 // Same client-side triggers as the web head's live mode: an urge flips
 // phase and leads with the Rule of Three (action before questions); a
 // journey question puts the map in the stream where BB can talk to it.
-const URGE_RE = /(urge|craving|about to (smoke|light)|need help|it'?s loud|want one)/i;
-const NOT_RESISTING_RE = /not (trying|resisting)/i;
+const { liveUrge: URGE_RE, notLive: NOT_RESISTING_RE } = activeModule;
 const JOURNEY_RE = /(how am i doing|journey|progress|show me|reflect)/i;
 
 // Tab order for the horizontal swipe (Phase 1a): left/right moves one view.
@@ -193,7 +193,8 @@ export default function SessionScreen() {
       if (!anotherOpen) setPhase(ongoing ? 'resistance' : 'observation');
       if (outcome === 'skip') return;
       const saved = userId && await recordEvent(userId,
-        ongoing ? 'breathing_checkin' : 'urge_resisted', {
+        activeModule.exerciseEvents[outcome], {
+          module_id: activeModule.id,
           source: 'one-conversation', exercise: 'rule_of_three', outcome,
           ...(before !== null && { intensity_start: before }),
           ...(after !== null && { intensity_end: after }),
