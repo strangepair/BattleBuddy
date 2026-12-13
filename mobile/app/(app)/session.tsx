@@ -38,7 +38,7 @@ import { fetchUserProfile } from '../../src/services/profileBuilder';
 import { feedbackCandidate } from '../../src/services/feedback';
 import { activeModule } from '../../src/modules/active';
 import type { BreathingReport } from '../../src/components/session/BreathingCard';
-import { recordEvent } from '../../src/services/eventService';
+import { logEvent, recordEvent } from '../../src/services/eventService';
 import { Colors } from '../../src/theme';
 
 const QL_EVENT: Record<Exclude<QuickLogKind, 'urge'>, string> = {
