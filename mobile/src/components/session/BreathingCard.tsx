@@ -11,11 +11,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Colors, Radii } from '../../theme';
 
-// The Rule of Three, inline in the conversation stream — BB's immediate
-// answer to an urge. Three breaths, three seconds each. The intensity
-// slider brackets the wave: the user rates it before and after, and the
-// delta (7→3) is what lands in the receipt. Ported from the web head's
-// breathingCard(); the sequence and copy are the spec.
+// Both ratings are optional. Only the person taking the break can say
+// whether the urge passed, even when the second rating is lower.
+export interface BreathingReport {
+  before: number | null;
+  after: number | null;
+  outcome: 'resisted' | 'ongoing' | 'skip';
+}
 
 const BREATH_MS = 3000;
 const BREATHS = 3;
@@ -23,15 +25,15 @@ const BREATHS = 3;
 type Stage = 'idle' | 'breathing' | 'done' | 'closed';
 
 interface BreathingCardProps {
-  /** Fired once, when the user confirms the ride-out. from/to = intensity. */
-  onDone: (from: number, to: number) => void;
+  onDone: (report: BreathingReport) => void;
 }
 
 export default function BreathingCard({ onDone }: BreathingCardProps) {
   const [stage, setStage] = useState<Stage>('idle');
   const [label, setLabel] = useState('How loud is it right now?');
-  const [intensity, setIntensity] = useState(7);
-  const fromRef = useRef(7);
+  const [intensity, setIntensity] = useState<number | null>(null);
+  const fromRef = useRef<number | null>(null);
+  const submitted = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const scale = useSharedValue(1);
@@ -45,12 +47,14 @@ export default function BreathingCard({ onDone }: BreathingCardProps) {
     timers.current.push(setTimeout(fn, ms));
   };
 
+  const finish = (outcome: BreathingReport['outcome']) => {
+    if (submitted.current) return;
+    submitted.current = true;
+    setStage('closed');
+    onDone({ before: fromRef.current, after: intensity, outcome });
+  };
+
   const start = useCallback(() => {
-    if (stage === 'done') {
-      setStage('closed');
-      onDone(fromRef.current, intensity);
-      return;
-    }
     if (stage !== 'idle') return;
     fromRef.current = intensity;
     setStage('breathing');
@@ -71,26 +75,20 @@ export default function BreathingCard({ onDone }: BreathingCardProps) {
             cycle();
           } else {
             setLabel('Where is it now?');
-            setIntensity(Math.min(fromRef.current, 3));
+            setIntensity(null);
             setStage('done');
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            Haptics.selectionAsync().catch(() => {});
           }
         }, BREATH_MS);
       }, BREATH_MS);
     };
     cycle();
-  }, [stage, intensity, onDone, scale]);
-
-  const buttonLabel =
-    stage === 'idle' ? 'Start the three'
-    : stage === 'breathing' ? 'Breathing…'
-    : stage === 'done' ? 'Done — it moved'
-    : 'Rode it out';
+  }, [stage, intensity, scale]);
 
   return (
     <View style={styles.card}>
       <Text style={styles.title}>Rule of Three</Text>
-      <Text style={styles.sub}>Three breaths, three seconds each. Ride the wave with me.</Text>
+      <Text style={styles.sub}>Three seconds in, three seconds out. Ratings are optional.</Text>
 
       <View style={styles.stage}>
         <Animated.View style={[styles.circle, circleStyle]} />
@@ -103,13 +101,27 @@ export default function BreathingCard({ onDone }: BreathingCardProps) {
         disabled={stage === 'breathing' || stage === 'closed'}
       />
 
-      <TouchableOpacity
-        style={[styles.cta, (stage === 'breathing' || stage === 'closed') && styles.ctaQuiet]}
-        onPress={start}
-        disabled={stage === 'breathing' || stage === 'closed'}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.ctaLabel}>{buttonLabel}</Text>
+      {stage === 'done' ? (
+        <View style={styles.choices}>
+          <TouchableOpacity accessibilityRole="button" style={styles.cta} onPress={() => finish('resisted')}>
+            <Text style={styles.ctaLabel}>I rode it out</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={[styles.cta, styles.secondary]} onPress={() => finish('ongoing')}>
+            <Text style={styles.ctaLabel}>Still feeling it</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={[styles.cta, stage !== 'idle' && styles.ctaQuiet]}
+          onPress={start}
+          disabled={stage !== 'idle'}
+        >
+          <Text style={styles.ctaLabel}>{stage === 'idle' ? 'Start the three' : 'Breathing…'}</Text>
+        </TouchableOpacity>
+      )}
+      <TouchableOpacity accessibilityRole="button" style={styles.skip} onPress={() => finish('skip')}>
+        <Text style={styles.skipText}>Close without logging</Text>
       </TouchableOpacity>
     </View>
   );
@@ -122,7 +134,7 @@ function IntensitySlider({
   onChange,
   disabled,
 }: {
-  value: number;
+  value: number | null;
   onChange: (v: number) => void;
   disabled: boolean;
 }) {
@@ -152,15 +164,26 @@ function IntensitySlider({
 
   return (
     <View style={styles.sliderRow}>
-      <Text style={styles.sliderLabel}>Intensity</Text>
+      <Text style={styles.sliderLabel}>Urge · 0–10</Text>
       <GestureDetector gesture={pan}>
-        <View style={styles.track} onLayout={onLayout} collapsable={false}>
+        <View
+          style={styles.track} onLayout={onLayout} collapsable={false}
+          accessible accessibilityRole="adjustable" accessibilityLabel="Urge intensity"
+          accessibilityState={{ disabled }}
+          accessibilityValue={value === null ? { text: 'Unrated' } : { min: 0, max: 10, now: value }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={({ nativeEvent }) => {
+            if (disabled) return;
+            const step = nativeEvent.actionName === 'increment' ? 1 : -1;
+            onChange(Math.max(0, Math.min(10, (value ?? 0) + step)));
+          }}
+        >
           <View style={styles.trackLine} />
-          <View style={[styles.fill, { width: `${value * 10}%` }]} />
-          <View style={[styles.thumb, { left: `${value * 10}%` }]} />
+          {value !== null && <View style={[styles.fill, { width: `${value * 10}%` }]} />}
+          {value !== null && <View style={[styles.thumb, { left: `${value * 10}%` }]} />}
         </View>
       </GestureDetector>
-      <Text style={styles.sliderValue}>{value}</Text>
+      <Text style={styles.sliderValue}>{value ?? '–'}</Text>
     </View>
   );
 }
@@ -215,7 +238,7 @@ const styles = StyleSheet.create({
   },
   track: {
     flex: 1,
-    height: 26,
+    height: 44,
     justifyContent: 'center',
   },
   trackLine: {
@@ -248,7 +271,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.coral,
   },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  secondary: { backgroundColor: Colors.surfaceLight },
+  skip: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  skipText: { color: Colors.coralSoft, fontSize: 14 },
   cta: {
+    minHeight: 44,
+    justifyContent: 'center',
     alignSelf: 'flex-start',
     backgroundColor: Colors.coral,
     borderRadius: 999,

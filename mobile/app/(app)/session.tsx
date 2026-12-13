@@ -34,7 +34,8 @@ import { FeatureFlags } from '../../src/config';
 import { useSessionChat } from '../../src/hooks/useSessionChat';
 import { useEngagementEngine } from '../../src/services/engagementEngine';
 import { fetchUserProfile } from '../../src/services/profileBuilder';
-import { logEvent } from '../../src/services/eventService';
+import type { BreathingReport } from '../../src/components/session/BreathingCard';
+import { logEvent, recordEvent } from '../../src/services/eventService';
 import { Colors } from '../../src/theme';
 
 const QL_EVENT: Record<Exclude<QuickLogKind, 'urge'>, string> = {
@@ -172,25 +173,36 @@ export default function SessionScreen() {
     addCard({ type: 'breathing' });
   }, [addCard]);
 
-  // The wave was ridden out: receipt with the intensity delta, tell BB
-  // (hidden), and settle back into observation.
+  // Replace the interactive item before starting I/O. A virtualized list can
+  // remount old cards, so a disabled button in component state isn't enough.
   const handleBreathingDone = useCallback(
-    (from: number, to: number) => {
-      addReceipt('resisted', `urge ridden out · ${from}→${to}`);
-      if (userId) {
-        logEvent(userId, 'urge_resisted', {
-          source: 'one-conversation',
-          exercise: 'rule_of_three',
-          intensity_start: from,
-          intensity_end: to,
+    async (id: string, { before, after, outcome }: BreathingReport) => {
+      const state = useSessionStore.getState();
+      if (!state.messages.some((m) => m.id === id && m.card?.type === 'breathing')) return;
+      const ongoing = outcome === 'ongoing';
+      const title = outcome === 'skip' ? 'Exercise closed'
+        : ongoing ? 'Still feeling it' : 'Rode it out';
+      const rating = before === null && after === null ? ''
+        : 'Before ' + (before ?? 'unrated') + ' · After ' + (after ?? 'unrated') + ' · ';
+      const show = (detail: string) => useSessionStore.setState((current) => ({
+        messages: current.messages.map((m) => m.id === id
+          ? { ...m, card: { type: 'breathingResult' as const, title, detail } } : m),
+      }));
+      show(outcome === 'skip' ? 'No outcome recorded.' : rating + 'Saving…');
+      const anotherOpen = state.messages.some((m) => m.id !== id && m.card?.type === 'breathing');
+      if (!anotherOpen) setPhase(ongoing ? 'resistance' : 'observation');
+      if (outcome === 'skip') return;
+      const saved = userId && await recordEvent(userId,
+        ongoing ? 'breathing_checkin' : 'urge_resisted', {
+          source: 'one-conversation', exercise: 'rule_of_three', outcome,
+          ...(before !== null && { intensity_start: before }),
+          ...(after !== null && { intensity_end: after }),
         });
-      }
-      sendMessage(
-        `[app event: I just rode out an urge with the Rule of Three — intensity ${from} down to ${to}. Acknowledge briefly, warmly; no homework.]`,
-      );
-      setPhase('observation');
+      if (useAuthStore.getState().user?.id !== userId) return;
+      show(rating + (saved ? 'Saved.' : 'Couldn’t confirm the save.') +
+        (ongoing ? ' We can keep talking. What’s happening right now?' : ''));
     },
-    [addReceipt, sendMessage, setPhase, userId],
+    [setPhase, userId],
   );
 
   // Dashboard CTAs re-enter the conversation carrying what the user was

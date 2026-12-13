@@ -30,6 +30,7 @@ export type ReceiptType = 'resisted' | 'cigarette' | 'decision' | 'urge';
 
 export type StreamCardData =
   | { type: 'breathing' }
+  | { type: 'breathingResult'; title: string; detail: string }
   | { type: 'quote'; quote: string; cite: string }
   | { type: 'video'; title: string; url: string; thumbnailUrl?: string; durationSeconds?: number }
   | { type: 'heatmap' }

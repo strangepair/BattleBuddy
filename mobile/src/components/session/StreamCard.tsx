@@ -17,15 +17,20 @@ import { Colors, Radii } from '../../theme';
 // Renders the agent-presented inline cards of the One Conversation stream.
 // Bubbles say things; cards DO things — breathe, watch, look at the map.
 
+import type { BreathingReport } from './BreathingCard';
+
 interface StreamCardProps {
+  cardId: string;
   card: StreamCardData;
-  onBreathingDone: (from: number, to: number) => void;
+  onBreathingDone: (id: string, report: BreathingReport) => void;
 }
 
-export default function StreamCard({ card, onBreathingDone }: StreamCardProps) {
+export default function StreamCard({ cardId, card, onBreathingDone }: StreamCardProps) {
   switch (card.type) {
     case 'breathing':
-      return <BreathingCard onDone={onBreathingDone} />;
+      return <BreathingCard onDone={(report) => onBreathingDone(cardId, report)} />;
+    case 'breathingResult':
+      return <CardShell title={card.title}><Text style={styles.sub}>{card.detail}</Text></CardShell>;
     case 'quote':
       return <QuoteCard quote={card.quote} cite={card.cite} />;
     case 'video':
