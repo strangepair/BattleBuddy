@@ -18,6 +18,7 @@ import { AccessToken } from 'livekit-server-sdk';
 import { activeModule, moduleGuidance, publicModule, feedbackContext } from './companionModules.js';
 import { sendPush, isQuietHours, pickNudgeMessage } from './notifications.js';
 import { analyzeAndUpdate, buildProfileSummary, buildLifeArchitectureSummary, buildCurrentGoal, lookupProfileField, loadProfile, seedProfile, mergeProfiles, resolveUserId, saveRawTranscript, appendTranscriptMessages, replaceProfile, persistProfile, findActiveRiskWindow, computeJourneyPhase, buildAdminInjections, buildInsightsFeedback } from './contextAgent.js';
+import { handleInnovation } from './innovation.js';
 import { handleAdminConsole } from './admin-api.js';
 import { runDesignLoop } from './agentDesignLoop.js';
 import { embedAndStore, retrieveRelevant, getPromotedMemories, recordRecalls, isConfigured as isVectorConfigured } from './vectorStore.js';
@@ -1458,6 +1459,10 @@ const server = createServer(async (req, res) => {
       res.writeHead(500, { ...CORS, 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: err.message }));
     }
+  }
+
+  if (req.url === '/companion/feedback' || req.url.split('?')[0] === '/admin/console/innovation') {
+    return handleInnovation(req, res, { CORS, supabase, checkAdminSecret, authorizeProfileAccess });
   }
 
   // Public, versioned content only. Feedback uses the authenticated events API.
