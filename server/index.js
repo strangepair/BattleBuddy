@@ -6,6 +6,7 @@ process.on('unhandledRejection', (err) => {
   console.error('[FATAL] Unhandled rejection:', err);
 });
 
+import { serviceHeaders } from './serviceHeaders.js';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -1880,8 +1881,7 @@ const server = createServer(async (req, res) => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'apikey': supabaseKey,
-            'Authorization': `Bearer ${supabaseKey}`,
+            ...serviceHeaders(supabaseKey),
             'Prefer': 'resolution=ignore-duplicates',
           },
           body: JSON.stringify({ user_id: userId, token, platform }),
@@ -1922,8 +1922,7 @@ const server = createServer(async (req, res) => {
         `${supabaseUrl}/rest/v1/notification_preferences?user_id=eq.${userId}&select=*`,
         {
           headers: {
-            'apikey': supabaseKey,
-            'Authorization': `Bearer ${supabaseKey}`,
+            ...serviceHeaders(supabaseKey),
           },
         },
       );
@@ -1955,8 +1954,7 @@ const server = createServer(async (req, res) => {
         `${supabaseUrl}/rest/v1/push_tokens?user_id=eq.${userId}&select=token`,
         {
           headers: {
-            'apikey': supabaseKey,
-            'Authorization': `Bearer ${supabaseKey}`,
+            ...serviceHeaders(supabaseKey),
           },
         },
       );
@@ -3971,7 +3969,7 @@ async function runNudgeSweep() {
       // as /nudge/send. A failed preference lookup is not permission.
       const prefRes = await fetch(
         `${supabaseUrl}/rest/v1/notification_preferences?user_id=eq.${encodeURIComponent(userId)}&select=check_in_enabled,quiet_start,quiet_end,timezone`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+        { headers: serviceHeaders(supabaseKey) },
       );
       if (!prefRes.ok) continue;
       const preferences = await prefRes.json();
@@ -4009,7 +4007,7 @@ async function runNudgeSweep() {
       // Fetch push tokens
       const tokensRes = await fetch(
         `${supabaseUrl}/rest/v1/push_tokens?user_id=eq.${encodeURIComponent(userId)}&select=token`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+        { headers: serviceHeaders(supabaseKey) },
       );
       const tokens = tokensRes.ok ? await tokensRes.json() : [];
       if (!Array.isArray(tokens) || tokens.length === 0) continue;

@@ -13,6 +13,7 @@
  * Usage: node batchProfiler.js [--user <userId>] [--full]
  */
 
+import { serviceHeaders } from './serviceHeaders.js';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,8 +44,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 
 const headers = {
   'Content-Type': 'application/json',
-  apikey: SUPABASE_KEY,
-  Authorization: `Bearer ${SUPABASE_KEY}`,
+  ...serviceHeaders(SUPABASE_KEY),
 };
 
 async function supabaseGet(path) {

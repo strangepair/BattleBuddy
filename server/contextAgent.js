@@ -275,17 +275,9 @@ const LIFE_ARCH_ARRAYS = [
 
 const SCHEDULE_MODEL_ARRAYS = ['routine_blocks', 'vulnerability_windows', 'life_change_watch'];
 
-// Map of user ID aliases — redirects old IDs to the canonical one. This is
-// the bootstrap seed / offline fallback; user_aliases in Supabase is the
-// live source of truth once warmProfileStoreFromSupabase() below has run
-// (it seeds the table from this map on first boot, then merges any rows —
-// including ones added later via the admin console — back into this object).
-export const USER_ALIASES = {
-  'default': 'user-1782351957094',
-  'user-1782249813276': 'user-1782351957094',
-  // Real Supabase Auth UID for mike@strangepair.com, established 2026-07-07.
-  'a4a90d90-e7e9-42dd-abbc-b1033afaf834': 'user-1782351957094',
-};
+// Only identities explicitly linked in this deployment may share a profile.
+// Never seed a fresh project with mappings from another environment.
+export const USER_ALIASES = Object.create(null);
 
 export function resolveUserId(userId) {
   return USER_ALIASES[userId] || userId;
@@ -346,12 +338,6 @@ async function warmProfileStoreFromSupabase() {
   }
 
   try {
-    // Seed the table with the hardcoded map on first boot so future admin
-    // edits have somewhere to live; ignored once rows already exist.
-    await supabase.from('user_aliases').upsert(
-      Object.entries(USER_ALIASES).map(([alias_id, canonical_id]) => ({ alias_id, canonical_id })),
-      { onConflict: 'alias_id', ignoreDuplicates: true }
-    );
     const { data: aliasRows, error: aliasError } = await supabase.from('user_aliases').select('alias_id, canonical_id');
     if (aliasError) throw aliasError;
     for (const row of aliasRows || []) {
@@ -359,7 +345,7 @@ async function warmProfileStoreFromSupabase() {
     }
     console.log(`[ContextAgent] Loaded ${aliasRows?.length || 0} alias(es) from Supabase`);
   } catch (e) {
-    console.error('[ContextAgent] Failed to sync aliases with Supabase, using hardcoded map only:', e.message);
+    console.error('[ContextAgent] Failed to load aliases from Supabase, keeping identities separate:', e.message);
   }
 }
 
