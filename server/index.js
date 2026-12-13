@@ -1,3 +1,4 @@
+import { startPilotGateway } from './pilotGateway.js';
 process.on('uncaughtException', (err) => {
   console.error('[FATAL] Uncaught exception:', err.message);
   console.error(err.stack);
@@ -6,6 +7,7 @@ process.on('unhandledRejection', (err) => {
   console.error('[FATAL] Unhandled rejection:', err);
 });
 
+import { serviceHeaders } from './serviceHeaders.js';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -15,8 +17,10 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
 import { AccessToken } from 'livekit-server-sdk';
+import { activeModule, moduleGuidance, publicModule, feedbackContext } from './companionModules.js';
 import { sendPush, isQuietHours, pickNudgeMessage } from './notifications.js';
 import { analyzeAndUpdate, buildProfileSummary, buildLifeArchitectureSummary, buildCurrentGoal, lookupProfileField, loadProfile, seedProfile, mergeProfiles, resolveUserId, saveRawTranscript, appendTranscriptMessages, replaceProfile, persistProfile, findActiveRiskWindow, computeJourneyPhase, buildAdminInjections, buildInsightsFeedback } from './contextAgent.js';
+import { handleInnovation } from './innovation.js';
 import { handleAdminConsole } from './admin-api.js';
 import { runDesignLoop } from './agentDesignLoop.js';
 import { embedAndStore, retrieveRelevant, getPromotedMemories, recordRecalls, isConfigured as isVectorConfigured } from './vectorStore.js';
@@ -210,6 +214,7 @@ function buildSystemPrompt({
     (triggerContext ? ` ${triggerContext}` : '');
   const systemPromptTemplate = readFileSync(systemPromptPath, 'utf-8');
   let prompt = systemPromptTemplate
+    .replace('{{module_guidance}}', () => moduleGuidance(activeModule))
     .replace('{{current_goal}}', currentGoal || 'Build a living map of this person through observation, not interrogation.')
     .replace('{{profile}}', profile || 'New user — no history yet.')
     .replace('{{trigger_context}}', timeContext)
@@ -382,7 +387,7 @@ const AGENT_TOOLS = [
       properties: {
         query: {
           type: 'string',
-          description: "Keywords to search for (topics, names, phrases the user used). E.g. 'Alec Chantix', 'garage container', 'car wash cigarette'.",
+          description: "Keywords to search for (topics, names, phrases the user used). E.g. 'morning break', 'after lunch', 'evening walk'.",
         },
         date: {
           type: 'string',
@@ -655,9 +660,21 @@ async function buildLastEventAwareness(rawUserId, timezone = DEFAULT_TZ) {
     // version queried the single most recent row with NO type filter, so the
     // "last event" was nearly always a session_report — and BB was left to
     // improvise counts and gaps from conversation memory.
-    const rows = await fetchUsageFactRows(userId, timezone);
-    const line = renderUsageFactsLine(deriveUsageFacts(rows, timezone));
-    if (line) parts.push(line);
+    const [facts, feedback] = await Promise.allSettled([
+      fetchUsageFactRows(userId, timezone),
+      Promise.race([
+        queryEvents(userId, { eventTypes: ['routine_feedback'], limit: 100, timezone }),
+        new Promise(resolve => setTimeout(() => resolve([]), 350)),
+      ]),
+    ]);
+    if (facts.status === 'fulfilled') {
+      const line = renderUsageFactsLine(deriveUsageFacts(facts.value, timezone));
+      if (line) parts.push(line);
+    }
+    if (feedback.status === 'fulfilled') {
+      const summary = feedbackContext(activeModule, feedback.value);
+      if (summary) parts.push(summary);
+    }
   } catch {}
 
   try {
@@ -1375,6 +1392,12 @@ async function buildJourneyStats(userId, timezone) {
 }
 
 const server = createServer(async (req, res) => {
+  // Never serve a tunnel pointed directly at the private voice/admin port.
+  if (process.env.BB_PILOT_HOST && (req.headers['cf-ray'] || req.headers['cf-connecting-ip'] ||
+      req.headers.host?.split(':')[0] === process.env.BB_PILOT_HOST)) {
+    res.writeHead(403);
+    return res.end();
+  }
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS);
     return res.end();
@@ -1446,6 +1469,16 @@ const server = createServer(async (req, res) => {
     }
   }
 
+  if (req.url === '/companion/feedback' || req.url.split('?')[0] === '/admin/console/innovation') {
+    return handleInnovation(req, res, { CORS, supabase, checkAdminSecret, authorizeProfileAccess });
+  }
+
+  // Public, versioned content only. Feedback uses the authenticated events API.
+  if (req.method === 'GET' && req.url === '/companion/module') {
+    res.writeHead(200, { ...CORS, 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(publicModule(activeModule)));
+  }
+
   if (req.method === 'POST' && req.url === '/session/turn') {
     let body = '';
     for await (const chunk of req) body += chunk;
@@ -1453,6 +1486,12 @@ const server = createServer(async (req, res) => {
     try {
       const { messages, profile, trigger_context, recent_history, userId, timezone, sessionId, devMode } = JSON.parse(body);
 
+      // An identified request may load private history and write events.
+      // Check the signed-in owner before any profile or memory access.
+      if (userId) {
+        const auth = await authorizeProfileAccess(req, userId);
+        if (!auth.ok) return send401(res, auth.status, auth.error);
+      }
       // Use the context agent's profile if available, fall back to client-provided.
       // Anonymous fallback must NOT be 'default' — that aliases to the founder's
       // profile (resolveUserId), which would hand his history to any client
@@ -1497,8 +1536,9 @@ const server = createServer(async (req, res) => {
       const lastEventAwareness = await buildLastEventAwareness(effectiveUserId, effectiveTimezone);
 
       // Fire-and-forget — never let summarization delay this turn's first token.
-      maybeSummarizeMidSession(sessionId, messages);
-      const sessionMemory = sessionId ? midSessionSummaries.get(sessionId)?.summary : null;
+      const summaryKey = sessionId ? JSON.stringify([effectiveUserId, sessionId]) : null;
+      if (summaryKey) maybeSummarizeMidSession(summaryKey, messages);
+      const sessionMemory = summaryKey ? midSessionSummaries.get(summaryKey)?.summary : null;
 
       const systemPrompt = buildSystemPrompt({
         profile: factsProfile || finalProfile,
@@ -1554,6 +1594,10 @@ const server = createServer(async (req, res) => {
 
     try {
       const { room, identity, context, sessionCount, profile, recentHistory, triggerContext, priorMessages, timezone, devMode, sessionId: clientSessionId } = JSON.parse(body);
+      if (identity) {
+        const auth = await authorizeProfileAccess(req, identity);
+        if (!auth.ok) return send401(res, auth.status, auth.error);
+      }
       const apiKey = process.env.LIVEKIT_API_KEY;
       const apiSecret = process.env.LIVEKIT_API_SECRET;
 
@@ -1716,7 +1760,7 @@ const server = createServer(async (req, res) => {
           devMode: devMode === true,
           ...(clientSessionId ? { sessionId: clientSessionId } : {}),
         });
-        await agentDispatch.createDispatch(roomName, 'battlebuddy', {
+        await agentDispatch.createDispatch(roomName, process.env.BB_AGENT_NAME || 'battlebuddy', {
           metadata: dispatchMetadata,
         });
         console.log(`Dispatched agent to room: ${roomName} (user: ${userName}, metadata ${dispatchMetadata.length} bytes)`);
@@ -1844,8 +1888,7 @@ const server = createServer(async (req, res) => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'apikey': supabaseKey,
-            'Authorization': `Bearer ${supabaseKey}`,
+            ...serviceHeaders(supabaseKey),
             'Prefer': 'resolution=ignore-duplicates',
           },
           body: JSON.stringify({ user_id: userId, token, platform }),
@@ -1886,8 +1929,7 @@ const server = createServer(async (req, res) => {
         `${supabaseUrl}/rest/v1/notification_preferences?user_id=eq.${userId}&select=*`,
         {
           headers: {
-            'apikey': supabaseKey,
-            'Authorization': `Bearer ${supabaseKey}`,
+            ...serviceHeaders(supabaseKey),
           },
         },
       );
@@ -1919,8 +1961,7 @@ const server = createServer(async (req, res) => {
         `${supabaseUrl}/rest/v1/push_tokens?user_id=eq.${userId}&select=token`,
         {
           headers: {
-            'apikey': supabaseKey,
-            'Authorization': `Bearer ${supabaseKey}`,
+            ...serviceHeaders(supabaseKey),
           },
         },
       );
@@ -3928,12 +3969,22 @@ async function runNudgeSweep() {
     const userId = file.replace('.json', '');
     try {
       const profile = loadProfile(userId);
-      const timezone = profile.timezone || DEFAULT_TZ;
       const windows = profile.risk_windows || [];
       if (!windows.length) continue;
 
-      // Quiet hours (default 22:00–08:00 local)
-      if (isQuietHours('22:00', '08:00', timezone)) continue;
+      // The scheduler must honor the same opt-out and local quiet hours
+      // as /nudge/send. A failed preference lookup is not permission.
+      const prefRes = await fetch(
+        `${supabaseUrl}/rest/v1/notification_preferences?user_id=eq.${encodeURIComponent(userId)}&select=check_in_enabled,quiet_start,quiet_end,timezone`,
+        { headers: serviceHeaders(supabaseKey) },
+      );
+      if (!prefRes.ok) continue;
+      const preferences = await prefRes.json();
+      if (!Array.isArray(preferences) || preferences.length !== 1) continue;
+      const [prefs] = preferences;
+      if (prefs.check_in_enabled !== true) continue;
+      const timezone = prefs.timezone || profile.timezone || DEFAULT_TZ;
+      if (isQuietHours(prefs.quiet_start || '22:00', prefs.quiet_end || '08:00', timezone)) continue;
 
       // Rate limits
       const now = Date.now();
@@ -3948,7 +3999,7 @@ async function runNudgeSweep() {
 
       // Is this hour a learned risk window?
       const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: timezone, hour: 'numeric', hour12: false, weekday: 'short',
+        timeZone: timezone, hour: 'numeric', hourCycle: 'h23', weekday: 'short',
       }).formatToParts(new Date());
       const hour = parseInt(parts.find(p => p.type === 'hour')?.value || '-1', 10);
       const dayIdx = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -3963,20 +4014,23 @@ async function runNudgeSweep() {
       // Fetch push tokens
       const tokensRes = await fetch(
         `${supabaseUrl}/rest/v1/push_tokens?user_id=eq.${encodeURIComponent(userId)}&select=token`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } },
+        { headers: serviceHeaders(supabaseKey) },
       );
       const tokens = tokensRes.ok ? await tokensRes.json() : [];
       if (!Array.isArray(tokens) || tokens.length === 0) continue;
 
-      const message = pickNudgeMessage('check_in', {
-        anomalyContext: { trigger_type: 'risk_window' },
-        riskMessage: match.source
-          ? `This is usually a tough window for you (${match.source}). What's happening right now?`
-          : undefined,
-      });
+      // A lock screen is a shared surface. Keep private triggers inside the app.
+      const message = {
+        title: 'BattleBuddy',
+        body: 'Have a minute together?',
+        data: { type: 'risk_window', route: 'chat' },
+      };
+      let accepted = false;
       for (const { token } of tokens) {
-        await sendPush(token, message);
+        const ticket = await sendPush(token, message);
+        if (ticket?.data?.status === 'ok') accepted = true;
       }
+      if (!accepted) continue;
 
       profile.last_nudge_at = new Date().toISOString();
       if (!Array.isArray(profile.nudge_log)) profile.nudge_log = [];
@@ -4160,7 +4214,8 @@ const PORT = process.env.PORT || 3333;
 // capture segments before exiting so the swap can't eat a dev session.
 registerShutdownFlush({ anthropic: client, supabase, resolveUserId });
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, process.env.BB_BIND_ADDRESS || '0.0.0.0', () => {
+  startPilotGateway(supabase, PORT);
   console.log(`BattleBuddy API running on http://0.0.0.0:${PORT}`);
   console.log(`Vector store: ${isVectorConfigured() ? 'configured' : 'not configured (set SUPABASE_URL + SUPABASE_SERVICE_KEY)'}`);
   // Canonical fact cache (docs/12 PR 1). Nothing reads it on the hot path yet

@@ -1,6 +1,8 @@
 import { View, StyleSheet } from 'react-native';
 import type { SessionPhase } from './SessionHeader';
 import { Colors } from '../../theme';
+import RoutineBreak from './RoutineBreak';
+import { useAuthStore } from '../../stores/authStore';
 import MissionDashboardScreen from '../../screens/MissionDashboardScreen';
 
 export type QuickLogKind = 'resisted' | 'cigarette' | 'decision' | 'urge';
@@ -21,10 +23,12 @@ interface HomeDashboardProps {
 }
 
 export default function HomeDashboard({
-  phase: _phase,
+  onTalk, onRuleOfThree,
 }: HomeDashboardProps) {
+  const userId = useAuthStore(s => s.user?.id);
   return (
     <View style={styles.root}>
+      {userId && <RoutineBreak key={userId} userId={userId} onTalk={onTalk} onBreathe={onRuleOfThree} />}
       <MissionDashboardScreen />
     </View>
   );

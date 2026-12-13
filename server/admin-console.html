@@ -35,6 +35,19 @@
   input[type=text], input[type=date], textarea { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
   input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 
+  nav { overflow-x:auto; }
+  #tab-innovation { overflow:auto; flex-direction:column; padding:18px; gap:16px; }
+  #innovation-grid { display:grid; grid-template-columns:1.3fr 1fr .8fr; gap:20px; align-items:start; }
+  .innovation-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  #tab-innovation h2 { font-size:18px; margin-right:auto; }
+  #tab-innovation h3 { font-size:14px; margin:8px 0 14px; }
+  #tab-innovation article { padding:14px; margin:8px 0; background:var(--panel); border-radius:10px; border:1px solid var(--border); overflow-wrap:anywhere; }
+  #tab-innovation p { line-height:1.45; font-size:14px; margin:6px 0 10px; white-space:pre-wrap; }
+  #tab-innovation small { color:#b9b9c2; font-size:12px; line-height:1.6; }
+  #tab-innovation select { background:var(--panel2); color:var(--text); border:1px solid var(--border); padding:8px; border-radius:7px; max-width:100%; }
+  #tab-innovation a { color:#96c8ff; font-size:13px; }
+  #tab-innovation .flag { border-left:3px solid var(--accent); }
+  @media(max-width:920px){ #innovation-grid { grid-template-columns:1fr; } }
   /* Prompt tab */
   #tab-prompt { flex-direction: column; }
   .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
@@ -258,6 +271,7 @@
   <h1 id="logo" title="Overview" style="cursor:pointer">Battle<span>Buddy</span> Console</h1>
   <nav>
     <button data-tab="overview" class="on">Overview</button>
+    <button data-tab="innovation">Innovation</button>
     <button data-tab="prompt">Prompt</button>
     <button data-tab="resources">Resources</button>
     <button data-tab="directives">Directives</button>
@@ -272,6 +286,32 @@
   <!-- ─── Overview ─── -->
   <section class="tab on" id="tab-overview">
     <div id="dash"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="tab" id="tab-innovation">
+    <div class="innovation-bar">
+      <h2>Innovation</h2>
+      <small id="inno-sync" role="status" aria-live="polite"></small>
+      <button class="btn" id="inno-refresh">Refresh</button>
+    </div>
+    <div id="innovation-grid">
+      <div>
+        <div class="innovation-bar">
+          <h3 id="inno-count">Feedback</h3>
+          <select id="inno-filter" aria-label="Feedback stage"></select>
+        </div>
+        <small>Review ideas here. Changing a stage or linking existing work never starts a build.</small>
+        <div id="inno-notes"></div>
+        <div class="innovation-bar">
+          <button id="inno-prev" class="btn">Previous</button>
+          <small id="inno-page"></small>
+          <button id="inno-next" class="btn">Next</button>
+        </div>
+      </div>
+      <div><h3 id="inno-active-title">Development</h3><div id="inno-active"></div></div>
+      <div><h3>Recent releases</h3><div id="inno-releases"></div>
+        <h3>Recently deployed</h3><div id="inno-shipped"></div></div>
+    </div>
   </section>
 
   <!-- ─── Prompt ─── -->
@@ -432,6 +472,7 @@ function showTab(name) {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x.dataset.tab === name));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + name));
   clearInterval(dashTimer); dashTimer = null;
+  if (name === 'innovation') loadInnovation();
   if (name === 'overview') {
     loadDashboard();
     dashTimer = setInterval(loadDashboard, 30000);
@@ -440,9 +481,102 @@ function showTab(name) {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 $('logo').onclick = () => showTab('overview');
 
+// Innovation board. Treat every note and build title as plain text.
+const innoStages = { new: 'New', exploring: 'Exploring', planned: 'Planned', parked: 'Parked' };
+const innoEndpoint = '/admin/console/innovation';
+let innoPage = 0, innoRevision = 0;
+function innoStagesFor(select, selected) {
+  for (const [value, label] of Object.entries(innoStages)) select.add(new Option(label, value));
+  select.value = selected;
+}
+innoStagesFor($('inno-filter'), 'new');
+$('inno-filter').onchange = () => { innoPage = 0; loadInnovation(); };
+$('inno-prev').onclick = () => { innoPage = Math.max(0, innoPage - 1); loadInnovation(); };
+$('inno-next').onclick = () => { innoPage++; loadInnovation(); };
+$('inno-refresh').onclick = () => loadInnovation();
+
+function innoNode(parent, tag, text) {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+const innoDate = value => new Date(value).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' });
+function showBuild(parent, row) {
+  const card = innoNode(parent, 'article');
+  if (['failed','needs_attention'].includes(row.status)) card.className = 'flag';
+  innoNode(card, 'small', [row.target, row.status.replaceAll('_',' '), innoDate(row.updated_at)].join(' · '));
+  innoNode(card, 'p', row.title);
+  if (Number.isInteger(row.pr_number)) {
+    const link = innoNode(card, 'a', 'View PR #' + row.pr_number);
+    link.href = 'https://github.com/strangepair/BattleBuddy/pull/' + row.pr_number;
+    link.target = '_blank'; link.rel = 'noopener noreferrer';
+  }
+}
+function showNote(note, builds) {
+  const card = innoNode($('inno-notes'), 'article');
+  innoNode(card, 'small', note.module_id + ' · ' + innoDate(note.created_at));
+  innoNode(card, 'p', note.note);
+  if (note.request) showBuild(card, note.request);
+  const bar = innoNode(card, 'div'); bar.className = 'innovation-bar';
+  const stage = innoNode(bar, 'select'); stage.setAttribute('aria-label', 'Review stage');
+  innoStagesFor(stage, note.state);
+  const request = innoNode(bar, 'select'); request.setAttribute('aria-label', 'Link development work');
+  request.add(new Option('No linked request', ''));
+  const options = new Map(builds.map(item => [item.id, item]));
+  if (note.request) options.set(note.request.id, note.request);
+  for (const row of options.values()) request.add(new Option(row.title, row.id));
+  request.value = note.request_id || '';
+  const save = innoNode(bar, 'button', 'Save'); save.className = 'btn';
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      await api(innoEndpoint, { method:'PATCH', body:JSON.stringify({
+        id:note.id, state:stage.value, updatedAt:note.updated_at, requestId:request.value || null,
+      }) });
+      await loadInnovation();
+    } catch (err) { $('inno-sync').textContent = err.message; }
+    finally { save.disabled = false; }
+  };
+}
+async function loadInnovation() {
+  const revision = ++innoRevision;
+  $('inno-sync').textContent = 'Loading…';
+  $('inno-prev').disabled = $('inno-next').disabled = true;
+  try {
+    const board = await api(innoEndpoint + '?stage=' + $('inno-filter').value + '&page=' + innoPage);
+    if (revision !== innoRevision) return;
+    if (!board.notes.length && innoPage > 0) { innoPage--; return loadInnovation(); }
+    for (const key of ['notes','active','shipped','releases']) $('inno-' + key).replaceChildren();
+    $('inno-count').textContent = 'Feedback · ' + board.total;
+    $('inno-page').textContent = 'Page ' + (innoPage + 1) + ' of ' + Math.max(1, Math.ceil(board.total / 20));
+    $('inno-prev').disabled = !innoPage;
+    $('inno-next').disabled = (innoPage + 1) * 20 >= board.total;
+    const builds = board.active.concat(board.shipped);
+    for (const note of board.notes) showNote(note, builds);
+    $('inno-active-title').textContent = 'Development · ' + board.activeCount;
+    if (board.activeCount > board.active.length) innoNode($('inno-active'), 'small', 'Latest 100 updates');
+    for (const row of board.active) showBuild($('inno-active'), row);
+    for (const row of board.shipped) showBuild($('inno-shipped'), row);
+    for (const row of board.releases) {
+      const card = innoNode($('inno-releases'), 'article');
+      if (row.status === 'failed') card.className = 'flag';
+      innoNode(card, 'small', innoDate(row.completed_at || row.created_at));
+      innoNode(card, 'p', row.platform + ' · Release ' + row.version + ' · ' + row.status.replaceAll('_',' '));
+    }
+    for (const key of ['notes','active','shipped','releases']) {
+      const list = $('inno-' + key);
+      if (!list.children.length) innoNode(list, 'small', 'Nothing here yet.');
+    }
+    $('inno-sync').textContent = 'Updated ' + new Date().toLocaleTimeString();
+  } catch (err) {
+    if (revision === innoRevision) $('inno-sync').textContent = 'Refresh failed. ' + err.message;
+  }
+}
+
 // ─── Swipe navigation ────────────────────────────────────────────────────────
 (function () {
-  const TABS = ['overview', 'prompt', 'resources', 'directives', 'insights', 'ux'];
+  const TABS = ['overview', 'innovation', 'prompt', 'resources', 'directives', 'insights', 'ux'];
   function currentTab() {
     const on = document.querySelector('nav button.on');
     return on ? on.dataset.tab : TABS[0];

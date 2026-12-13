@@ -60,11 +60,13 @@ export const useSettingsStore = create<SettingsState>((set) => ({
 
 export async function hydrateSettingsStore(): Promise<void> {
   try {
+    const scope = scopedKey(KEYS.textScale);
     const [scaleStr, hand, devMode] = await Promise.all([
       AsyncStorage.getItem(scopedKey(KEYS.textScale)),
       AsyncStorage.getItem(scopedKey(KEYS.hand)),
       AsyncStorage.getItem(scopedKey(KEYS.developerMode)),
     ]);
+    if (scope !== scopedKey(KEYS.textScale)) return;
     useSettingsStore.setState({
       textScale: scaleStr ? clampScale(parseFloat(scaleStr) || TEXT_SCALE_DEFAULT) : TEXT_SCALE_DEFAULT,
       hand: hand === 'left' ? 'left' : 'right',

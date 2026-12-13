@@ -1,3 +1,4 @@
+import { buddyFetch } from '../../services/buddyFetch';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import {
   View,
@@ -27,7 +28,7 @@ async function streamFromServer(
   onToken: (accumulated: string) => void,
   signal: AbortSignal,
 ): Promise<string> {
-  const res = await fetch(`${ApiConfig.CHAT_URL}/session/turn`, {
+  const res = await buddyFetch(`${ApiConfig.CHAT_URL}/session/turn`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages }),

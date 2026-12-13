@@ -7,6 +7,7 @@ import {
   insertCravingEvent,
   updateCravingEvent,
 } from '../services/localDb';
+import { useSettingsStore } from './settingsStore';
 import { scopedKey } from '../services/scopedStorage';
 
 const PERSIST_KEYS = {
@@ -29,13 +30,16 @@ export type SessionMode = 'text' | 'voice' | 'idle';
 export type ReceiptType = 'resisted' | 'cigarette' | 'decision' | 'urge';
 
 export type StreamCardData =
+  | { type: 'feedback'; owner: string; note: string; state: 'editing' | 'sending' | 'error' | 'sent' | 'previous' }
   | { type: 'breathing' }
+  | { type: 'breathingResult'; title: string; detail: string }
   | { type: 'quote'; quote: string; cite: string }
   | { type: 'video'; title: string; url: string; thumbnailUrl?: string; durationSeconds?: number }
   | { type: 'heatmap' }
   | { type: 'records' };
 
 export interface SessionMessage {
+  developerTurn?: boolean;
   id: string;
   role: 'user' | 'assistant';
   content: string;
@@ -165,7 +169,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   endSession: () => {
     const current = get();
-    const nonEmpty = current.messages.filter(m => m.content.length > 0);
+    const nonEmpty = current.messages.filter(m => !m.developerTurn && m.content.length > 0);
 
     if (current.sessionId) {
       updateCravingEvent(current.sessionId, { ended_at: Date.now() }).catch(() => {});
@@ -195,7 +199,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           startedAt: current.startedAt || Date.now(),
           endedAt: Date.now(),
           triggerContext: current.triggerContext,
-          messages: current.messages,
+          messages: nonEmpty,
           intensityStart: null,
           intensityEnd: null,
           finalize: true,
@@ -230,6 +234,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const msg: SessionMessage = {
       id: nextId(),
       role: 'user',
+      developerTurn: useSettingsStore.getState().developerMode,
       content,
       mode,
       timestamp: Date.now(),
@@ -254,6 +259,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const msg: SessionMessage = {
       id,
       role: 'assistant',
+      developerTurn: useSettingsStore.getState().developerMode,
       content: '',
       mode,
       timestamp: Date.now(),
@@ -354,14 +360,24 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   getMessagesForApi: () => {
-    return get()
-      .messages.filter((m) => m.content.length > 0)
+    const developer = useSettingsStore.getState().developerMode;
+    const turns = get().messages.filter(m => m.content.length > 0);
+    // A new Dev Mode segment must never replay earlier companion messages
+    // into the automatic build intake. Ordinary chat keeps its own history.
+    let start = 0;
+    if (developer) {
+      for (let i = turns.length - 1; i >= 0; i--) {
+        if (!turns[i].developerTurn) { start = i + 1; break; }
+      }
+    }
+    return turns.slice(start).filter(m => Boolean(m.developerTurn) === developer)
       .map((m) => ({ role: m.role, content: m.content }));
   },
 }));
 
 // Hydrate persisted fields on app start
 export async function hydrateSessionStore(): Promise<void> {
+  const scope = scopedKey(PERSIST_KEYS.sessionCount);
   try {
     const [countStr, profile, history, lastMsgs, reportsStr] = await Promise.all([
       AsyncStorage.getItem(scopedKey(PERSIST_KEYS.sessionCount)),
@@ -378,6 +394,7 @@ export async function hydrateSessionStore(): Promise<void> {
     if (reportsStr) {
       try {
         const { buildLocalProfile } = await import('../services/outcomeRecorder');
+        if (scope !== scopedKey(PERSIST_KEYS.sessionCount)) return;
         const reports = JSON.parse(reportsStr);
         if (reports.length > 0) {
           const built = buildLocalProfile(reports);
@@ -389,10 +406,7 @@ export async function hydrateSessionStore(): Promise<void> {
       } catch {}
     }
 
-    console.warn(`[HYDRATE] Session count: ${countStr || '0'}`);
-    console.warn(`[HYDRATE] Profile: ${finalProfile.substring(0, 200)}`);
-    console.warn(`[HYDRATE] Reports in storage: ${reportsStr ? JSON.parse(reportsStr).length : 0}`);
-
+    if (scope !== scopedKey(PERSIST_KEYS.sessionCount)) return;
     useSessionStore.setState({
       sessionCount: countStr ? parseInt(countStr, 10) : 0,
       profileSummary: finalProfile,

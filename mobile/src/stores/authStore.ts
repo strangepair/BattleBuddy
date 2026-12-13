@@ -1,3 +1,4 @@
+import { buddyFetch } from '../services/buddyFetch';
 import { create } from 'zustand';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../services/supabase';
@@ -40,7 +41,7 @@ function toLocalUser(session: Session | null): LocalUser | null {
 
 async function seedProfile(userId: string, name: string): Promise<void> {
   const { ApiConfig } = await import('../config');
-  fetch(`${ApiConfig.CHAT_URL}/context/seed`, {
+  buddyFetch(`${ApiConfig.CHAT_URL}/context/seed`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -92,7 +93,9 @@ export const useAuthStore = create<AuthState>((set) => {
       if (!data.user) return 'Sign up failed — please try again';
 
       // The auth user id exists immediately, even before email confirmation.
-      seedProfile(data.user.id, name.trim());
+      if (process.env.EXPO_PUBLIC_BB_PILOT !== '1' || data.session) {
+        seedProfile(data.user.id, name.trim());
+      }
 
       if (!data.session) {
         // Email confirmation required — no session yet.
@@ -111,6 +114,9 @@ export const useAuthStore = create<AuthState>((set) => {
         password,
       });
       if (error) return error.message;
+      if (process.env.EXPO_PUBLIC_BB_PILOT === '1' && data.user?.user_metadata?.name) {
+        seedProfile(data.user.id, data.user.user_metadata.name);
+      }
       set({ user: toLocalUser(data.session), pendingConfirmation: null });
       return null;
     },
@@ -124,7 +130,9 @@ export const useAuthStore = create<AuthState>((set) => {
       const trimmedEmail = email.trim().toLowerCase();
       if (!trimmedEmail) return 'Email required';
       const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
-        redirectTo: 'battlebuddy://reset-password',
+        redirectTo: process.env.EXPO_PUBLIC_BB_PILOT === '1'
+          ? 'battlebuddy-pilot://reset-password'
+          : 'battlebuddy://reset-password',
       });
       if (error) return error.message;
       return null;

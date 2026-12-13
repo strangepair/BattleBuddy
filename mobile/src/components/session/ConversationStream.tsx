@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import Markdown from 'react-native-markdown-display';
+import type { BreathingReport } from './BreathingCard';
 import StreamCard from './StreamCard';
 import { useSessionStore, type SessionMessage } from '../../stores/sessionStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -10,7 +11,7 @@ import { Colors, Spacing } from '../../theme';
 // banners, and agent-presented inline cards, all in one ordered list.
 
 interface ConversationStreamProps {
-  onBreathingDone: (from: number, to: number) => void;
+  onBreathingDone: (id: string, report: BreathingReport) => void;
 }
 
 function isHiddenSeed(m: SessionMessage): boolean {
@@ -105,7 +106,7 @@ export default function ConversationStream({ onBreathingDone }: ConversationStre
         );
       }
       if (item.kind === 'card' && item.card) {
-        return <StreamCard card={item.card} onBreathingDone={onBreathingDone} />;
+        return <StreamCard cardId={item.id} card={item.card} onBreathingDone={onBreathingDone} />;
       }
       const isAssistant = item.role === 'assistant';
       const { quote, text } = displayParts(item);

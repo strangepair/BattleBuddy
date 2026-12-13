@@ -38,6 +38,7 @@ import {
   useRoomContext,
 } from '@livekit/react-native';
 import { RoomEvent, type TranscriptionSegment, type Participant, type RemoteTrackPublication, type RemoteParticipant } from 'livekit-client';
+import { getAuthToken } from '../../services/supabase';
 import { ApiConfig } from '../../config';
 import { useSessionStore } from '../../stores/sessionStore';
 import { useAuthStore } from '../../stores/authStore';
@@ -104,14 +105,19 @@ export default function VoiceSession({ muted, onAudioLevel, onError, onVoiceFail
         await AudioSession.startAudioSession();
         await AudioSession.setAppleAudioConfiguration({ audioCategory: 'playAndRecord' });
         const state = useSessionStore.getState();
-        const hasHistory = state.messages.some((m) => m.content.length > 0);
+        const prior = state.getMessagesForApi();
+        const hasHistory = prior.length > 0;
         const activeSessionId = state.sessionId;
+        const identity = useAuthStore.getState().user?.id;
+        const authorization = identity ? await getAuthToken() : null;
+        if (cancelled || useAuthStore.getState().user?.id !== identity) return;
         const res = await fetch(`${ApiConfig.CHAT_URL}/livekit/token`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json',
+            ...(authorization ? { Authorization: 'Bearer ' + authorization } : {}) },
           body: JSON.stringify({
             room: activeSessionId ? `bb-${activeSessionId}` : `bb-${Date.now()}`,
-            identity: useAuthStore.getState().user?.id || `user-${Date.now()}`,
+            identity,
             context: hasHistory ? 'switched_from_text' : 'fresh_session',
             sessionId: activeSessionId ?? undefined,
             sessionCount: state.sessionCount,
@@ -119,8 +125,7 @@ export default function VoiceSession({ muted, onAudioLevel, onError, onVoiceFail
             recentHistory: state.recentHistory,
             triggerContext: state.triggerContext,
             priorMessages: hasHistory
-              ? state.messages
-                  .filter((m) => m.content.length > 0)
+              ? prior
                   .slice(-10)
                   .map((m) => `${m.role === 'user' ? 'User' : 'BattleBuddy'}: ${m.content}`)
                   .join('\n')

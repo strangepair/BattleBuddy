@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 import { ApiConfig } from '../config';
 
 export interface ArcPoint {
@@ -46,7 +47,7 @@ export interface Insight {
 
 async function fetchJson<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(`${ApiConfig.CHAT_URL}${path}`);
+    const res = await buddyFetch(`${ApiConfig.CHAT_URL}${path}`);
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {

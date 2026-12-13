@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 /**
  * Engagement Engine — the proactive outreach state machine.
  *
@@ -183,7 +184,7 @@ async function sendNudge(event: EngagementEvent): Promise<void> {
     const userId = useAuthStore.getState().user?.id ?? null;
     if (!userId) return;
 
-    await fetch(`${ApiConfig.CHAT_URL}/nudge/send`, {
+    await buddyFetch(`${ApiConfig.CHAT_URL}/nudge/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -204,7 +205,7 @@ let cachedRiskWindows: Array<{ hour: number; day_of_week: number | null; weight:
 
 export async function startRiskWindowMonitor(userId: string): Promise<() => void> {
   try {
-    const res = await fetch(`${ApiConfig.CHAT_URL}/risk-windows/${userId}`);
+    const res = await buddyFetch(`${ApiConfig.CHAT_URL}/risk-windows/${userId}`);
     if (res.ok) {
       const data = await res.json();
       cachedRiskWindows = data.windows || [];

@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
@@ -62,7 +63,7 @@ export async function registerTokenWithServer(
   const platform = Platform.OS === 'ios' ? 'ios' : 'android';
 
   try {
-    await fetch(`${ApiConfig.CHAT_URL}/push/register`, {
+    await buddyFetch(`${ApiConfig.CHAT_URL}/push/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, platform, userId }),

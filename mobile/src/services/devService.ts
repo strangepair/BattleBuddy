@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 import { ApiConfig } from '../config';
 
 // Client for the Developer-mode build pipeline (control plane lives on the
@@ -92,7 +93,7 @@ export async function captureTranscript(input: {
   messages: { role: string; content: string }[];
 }): Promise<void> {
   try {
-    await fetch(`${ApiConfig.DEV_URL}/dev/capture`, {
+    await buddyFetch(`${ApiConfig.DEV_URL}/dev/capture`, {
       method: 'POST',
       headers: authHeaders(),
       body: JSON.stringify({ ...input, timezone: tz() }),
@@ -110,7 +111,7 @@ export async function submitDirective(input: {
   text: string;
   target?: DevTarget;
 }): Promise<DirectiveResult> {
-  const res = await fetch(`${ApiConfig.DEV_URL}/dev/directive`, {
+  const res = await buddyFetch(`${ApiConfig.DEV_URL}/dev/directive`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify(input),
@@ -143,7 +144,7 @@ export async function listRequests(
     if (opts.statuses?.length) params.set('status', opts.statuses.join(','));
     if (opts.limit) params.set('limit', String(opts.limit));
     const q = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`${ApiConfig.DEV_URL}/dev/requests${q}`, {
+    const res = await buddyFetch(`${ApiConfig.DEV_URL}/dev/requests${q}`, {
       headers: authHeaders(),
     });
     if (!res.ok) return [];
@@ -156,7 +157,7 @@ export async function listRequests(
 
 export async function getRequest(id: string): Promise<DevRequest | null> {
   try {
-    const res = await fetch(`${ApiConfig.DEV_URL}/dev/requests/${encodeURIComponent(id)}`, {
+    const res = await buddyFetch(`${ApiConfig.DEV_URL}/dev/requests/${encodeURIComponent(id)}`, {
       headers: authHeaders(),
     });
     if (!res.ok) return null;
@@ -169,7 +170,7 @@ export async function getRequest(id: string): Promise<DevRequest | null> {
 
 export async function archiveRequest(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${ApiConfig.DEV_URL}/dev/requests/${encodeURIComponent(id)}/archive`, {
+    const res = await buddyFetch(`${ApiConfig.DEV_URL}/dev/requests/${encodeURIComponent(id)}/archive`, {
       method: 'PATCH',
       headers: authHeaders(),
     });
@@ -187,7 +188,7 @@ export async function resubmitRequest(
   id: string,
 ): Promise<{ ok: boolean; plan?: string; item?: DevRequest; error?: string }> {
   try {
-    const res = await fetch(`${ApiConfig.DEV_URL}/dev/requests/${encodeURIComponent(id)}/resubmit`, {
+    const res = await buddyFetch(`${ApiConfig.DEV_URL}/dev/requests/${encodeURIComponent(id)}/resubmit`, {
       method: 'POST',
       headers: authHeaders(),
     });
@@ -229,7 +230,7 @@ export interface Release {
 
 export async function fetchWorkItems(): Promise<WorkItem[]> {
   try {
-    const res = await fetch(`${ApiConfig.DEV_URL}/api/pipeline/work-items`, {
+    const res = await buddyFetch(`${ApiConfig.DEV_URL}/api/pipeline/work-items`, {
       headers: authHeaders(),
     });
     if (!res.ok) return [];
@@ -242,7 +243,7 @@ export async function fetchWorkItems(): Promise<WorkItem[]> {
 
 export async function fetchReleases(): Promise<Release[]> {
   try {
-    const res = await fetch(`${ApiConfig.DEV_URL}/api/pipeline/releases`, {
+    const res = await buddyFetch(`${ApiConfig.DEV_URL}/api/pipeline/releases`, {
       headers: authHeaders(),
     });
     if (!res.ok) return [];
@@ -255,7 +256,7 @@ export async function fetchReleases(): Promise<Release[]> {
 
 export async function fetchDigest(): Promise<string> {
   try {
-    const res = await fetch(`${ApiConfig.DEV_URL}/api/pipeline/digest`, {
+    const res = await buddyFetch(`${ApiConfig.DEV_URL}/api/pipeline/digest`, {
       headers: authHeaders(),
     });
     if (!res.ok) return '';

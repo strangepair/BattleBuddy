@@ -303,7 +303,8 @@ test('one tick repairs a stale row, projects it, and adopts an untracked PR', as
       head: { ref: `auto/dev-${ID}`, sha: 'h62' }, title: 'Fix voice timeout', labels: [] },
     // A hand-made PR nobody submitted through the app.
     { number: 112, html_url: 'https://x/112', state: 'open', merged_at: null,
-      updated_at: '2026-08-03T19:50:00Z', created_at: '2026-08-03T19:00:00Z',
+      // The adoption window is relative to today's clock, including in CI.
+      updated_at: new Date().toISOString(), created_at: '2026-08-03T19:00:00Z',
       head: { ref: 'feat/build-train-stage-1', sha: 'h112' },
       title: 'feat(pipeline): build train', body: 'stage 1', labels: [] },
   ];

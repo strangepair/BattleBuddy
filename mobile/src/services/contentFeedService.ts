@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 import { ApiConfig } from '../config';
 
 export interface ContentVideo {
@@ -50,7 +51,7 @@ function toContentVideo(row: ContentVideoRow): ContentVideo {
 // Fetched through the server: content_videos has RLS with no anon-read
 // policy, so the app's direct Supabase query silently returned [] forever.
 export async function fetchContentFeed(limit = 20, offset = 0): Promise<ContentVideo[]> {
-  const res = await fetch(`${ApiConfig.CHAT_URL}/content/feed?limit=${limit}&offset=${offset}`);
+  const res = await buddyFetch(`${ApiConfig.CHAT_URL}/content/feed?limit=${limit}&offset=${offset}`);
   if (!res.ok) {
     throw new Error(`Failed to fetch content feed: ${res.status}`);
   }

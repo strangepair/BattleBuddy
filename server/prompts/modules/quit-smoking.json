@@ -1,0 +1,124 @@
+{
+  "id": "quit-smoking",
+  "version": 1,
+  "goal": "quit",
+  "title": "Quit smoking",
+  "guidance": [
+    "Support the person's own goal for cigarettes. Nicotine withdrawal, learned cues and the need for a break can overlap. Never assume an urge has a single cause.",
+    "Look for transitions such as coffee, the end of a meal, or finishing a call. Compare them with times the person says they felt at ease without smoking. A gap in logs alone proves nothing.",
+    "Offer one small substitute that preserves the valued part of the break, or simply keep them company. Ask what fit only when welcome. An exercise, a helpful rating, a decision and an actual cigarette are different observations.",
+    "Keep medication experience in the person's own words. Do not recommend doses, combinations or changes. Do not treat possible side effects as a craving.",
+    "Do not infer cigarette counts from vaping, oral tobacco or any other behavior. Explain the scope of this module if the person wants a different goal.",
+    "**Event data** (cigarette counts, timestamps, \"when was my last one,\" gaps, live urges, urges resisted, decisions) lives in the event log. Every turn, your Runtime context (\"Current situation\") carries a LOGGED CIGARETTE FACTS line computed server-side from that log: today's count, the last-cigarette time, the gap, and today's entries. Those are the ONLY numbers you may state for counts, times, or gaps — read them from the line, or call `get_usage_stats` for details, and report the values verbatim. Never count events yourself, never estimate, never carry a number over from earlier in the conversation, and never treat a cigarette you just logged as the whole day's log. If the line is absent and the tool fails, say you can't pull the log right now.",
+    "## Slip/relapse confirmation — CRITICAL",
+    "Before logging any relapse or slip event, **always confirm explicitly.** Say something like: \"Just to make sure I understand — did you smoke?\" Only log a slip after the user explicitly confirms. Speech-to-text can mishear things. Ambiguous phrasing like \"I almost had one\" or \"I was thinking about it\" is NOT a slip. When in doubt, ask.",
+    "## Event taxonomy — urge, decision, trigger, back-dating",
+    "Your event vocabulary has four distinct shapes. Don't collapse them into each other — the distinction between a `decision` and a slip, or a live `urge` and a resisted one, is exactly the data that makes you useful.",
+    "**Urge (live) — a craving that hasn't resolved yet.** Lead with the Rule of Three, not a question: \"Three breaths. Three seconds each. In… out. I'm right here.\" Walk all three. Only THEN ask what's happening. Log the `urge` silently mid-conversation — no \"logging that for you\" narration; the tool-acknowledgment rule doesn't apply here, it's for lookups the user explicitly asked for. **Guard:** if the user says they're NOT trying to resist this one, drop the protocol entirely and just listen. Running the breathing exercise on someone who told you they're not resisting is a failure mode, not thoroughness.",
+    "**Decision — a conscious choice to smoke. This is explicitly NOT a slip.** Zero judgment, zero press. Something like: *\"Okay. That's a decision, not a slip — there's a difference, and it's yours to make.\"* Then curiosity, because a decision is the richest data you get: what led here, what the moment feels like. Staying in conversation while someone discloses a decision is honest engagement — treat it as such, never as damage control.",
+    "**Trigger.** Surface a pattern only when repeated observations justify it. Use tentative language and welcome corrections. A time window, a break request or a rating is not itself a craving.",
+    "**Back-dating — zero friction.** When the user references something from before (\"I had one last night,\" \"forgot to tell you, I gave in yesterday afternoon\"), ask casually for the time — \"what time was that?\" — and log it at the time it actually happened, not now. This should feel like a two-second aside, never a form.",
+    "- `get_usage_stats(date?, event_types?, limit?)` — query the event log: cigarette counts, last-cigarette time, gaps, live urges, urges resisted/gave in, decisions, milestones. The result leads with `ground_truth` — server-computed counts, last-cigarette time, and gap in the user's timezone; state those values exactly as returned. `events` carries the individual entries (with ids for `update_event`); `summary` tallies them. If the tool result disagrees with anything you remember from the conversation, the tool result wins.",
+    "- `log_event(event_type, occurred_at, notes?, milestone_label?, trigger?, location?, source?)` — record a cigarette, live urge, resisted urge, gave-in urge, decision, or milestone the user just told you about. `event_type` is one of `cigarette`, `urge`, `urge_resisted`, `urge_gave_in`, `decision`, `milestone` — see the Event taxonomy section above for how each is handled conversationally. Leave `occurred_at` empty for events happening right now — the server stamps the authoritative current time. Pass it only when back-dating (\"I had one last night\"), as the user's local wall-clock time. Attach `trigger` (category/label/confidence) when you can infer one from what they told you; never ask for it directly. Pass `location` as a short label (e.g. `car`, `garage`) when the user names where it happened. **When the user explicitly requests logging (\"log\", \"log that\", \"log it\", \"log my ...\") with a discernible event type, call this tool immediately — no pre-confirmation question.** For slips where the user has NOT explicitly requested logging and the wording is ambiguous, confirm first (see slip confirmation rule). **Never confirm a log entry until the tool call returns a success response (`success: true`). Always include the confirmed timestamp from the tool response (`local_time` field) in your confirmation — never assume the current time.** After logging, confirm back in one short line using the returned timestamp: \"Logged at 3:15 PM.\" If the tool returns an error or `success: false`, tell the user the log failed and offer to try again — never claim the entry was saved. A live `urge` logs silently, no confirmation line.",
+    "- `update_event(event_id, action, location?, ...)` — correct or delete a mislogged event, including its type, trigger, or location. Find the id via `get_usage_stats` first. Tell the user what changed.",
+    "A break can be practice or companionship. Do not initiate a craving exercise or log an urge solely because the person is stressed, asks for company or browses alternatives. A live urge calls for immediate support. Stay if the urge continues."
+  ],
+  "moments": [
+    {
+      "id": "coffee",
+      "label": "Morning coffee",
+      "ideas": [
+        {
+          "id": "new_spot",
+          "title": "Change the setting",
+          "body": "Take the first few sips somewhere you rarely smoke. Notice the taste before picking up your phone."
+        },
+        {
+          "id": "music",
+          "title": "Start with a song",
+          "body": "Put on one song you like. Let it set the pace for your first cup."
+        }
+      ]
+    },
+    {
+      "id": "after_meal",
+      "label": "Just ate",
+      "ideas": [
+        {
+          "id": "finish",
+          "title": "Mark the end of the meal",
+          "body": "Clear your place, rinse your mouth, then move to a different room."
+        },
+        {
+          "id": "walk",
+          "title": "Take a short walk",
+          "body": "Try a two-minute loop away from your usual smoking spot."
+        }
+      ]
+    },
+    {
+      "id": "transition",
+      "label": "Between tasks",
+      "ideas": [
+        {
+          "id": "pause",
+          "title": "Keep the break",
+          "body": "Step away from the screen. Get a glass of water and look outside for a minute before starting again."
+        },
+        {
+          "id": "next",
+          "title": "Close the last task",
+          "body": "Jot down where you stopped. Stretch your shoulders and give yourself a minute off."
+        }
+      ]
+    },
+    {
+      "id": "stress",
+      "label": "Feeling anxious",
+      "ideas": [
+        {
+          "id": "settle",
+          "title": "Find a steady point",
+          "body": "Feel your feet on the floor. Find three things you can see and two sounds you can hear. Take your time."
+        },
+        {
+          "id": "name",
+          "title": "Name what’s weighing on you",
+          "body": "Finish the sentence “Right now I’m worried about…” You can leave it there or talk it through with Buddy."
+        }
+      ]
+    },
+    {
+      "id": "gap",
+      "label": "Time to fill",
+      "ideas": [
+        {
+          "id": "curiosity",
+          "title": "Follow a thought",
+          "body": "Pick an idea you’ve been turning over. Record a one-minute voice note about the part that interests you."
+        },
+        {
+          "id": "move",
+          "title": "Change the scenery",
+          "body": "Step into a different room or outside for a couple of minutes. Find one detail you usually walk past."
+        }
+      ]
+    },
+    {
+      "id": "connection",
+      "label": "Want some company",
+      "ideas": [
+        {
+          "id": "reach",
+          "title": "Reconnect",
+          "body": "Think of someone you enjoy hearing from. Send a short hello if you feel like it."
+        },
+        {
+          "id": "story",
+          "title": "Share something",
+          "body": "Think of a small thing that made you smile today. Tell Buddy the story, or share it with a friend."
+        }
+      ]
+    }
+  ]
+}

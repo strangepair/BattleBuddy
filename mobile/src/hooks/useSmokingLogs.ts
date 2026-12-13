@@ -16,6 +16,7 @@ interface UseSmokingLogsResult {
   todayLogs: SmokingLog[];
   historyLogs: SmokingLog[];
   loading: boolean;
+  unavailable: boolean;
 }
 
 /**
@@ -30,6 +31,7 @@ export function useSmokingLogs(): UseSmokingLogsResult {
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const [todayLogs, setTodayLogs] = useState<SmokingLog[]>([]);
   const [historyLogs, setHistoryLogs] = useState<SmokingLog[]>([]);
+  const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -44,10 +46,11 @@ export function useSmokingLogs(): UseSmokingLogsResult {
 
     async function load() {
       setLoading(true);
+      setUnavailable(false);
       try {
         const token = await getAuthToken();
         if (!token) {
-          if (!cancelled) { setTodayLogs([]); setHistoryLogs([]); }
+          if (!cancelled) { setUnavailable(true); setTodayLogs([]); setHistoryLogs([]); }
           return;
         }
         const tz = (() => {
@@ -57,7 +60,8 @@ export function useSmokingLogs(): UseSmokingLogsResult {
           `${ApiConfig.CHAT_URL}/dashboard/today?userId=${encodeURIComponent(userId!)}&timezone=${encodeURIComponent(tz)}`,
           { headers: { Authorization: `Bearer ${token}` } },
         );
-        if (!res.ok || cancelled) return;
+        if (cancelled) return;
+        if (!res.ok) throw new Error('History unavailable');
         const json = await res.json();
 
         const toLog = (e: { id: string; instant: string; activityLabel?: string | null; location?: string | null }): SmokingLog => ({
@@ -77,6 +81,7 @@ export function useSmokingLogs(): UseSmokingLogsResult {
         }
       } catch {
         if (!cancelled) {
+          setUnavailable(true);
           setTodayLogs([]);
           setHistoryLogs([]);
         }
@@ -89,5 +94,5 @@ export function useSmokingLogs(): UseSmokingLogsResult {
     return () => { cancelled = true; };
   }, [userId]);
 
-  return { todayLogs, historyLogs, loading };
+  return { todayLogs, historyLogs, loading, unavailable };
 }

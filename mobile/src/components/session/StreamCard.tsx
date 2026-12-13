@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import BreathingCard from './BreathingCard';
+import FeedbackCard from './FeedbackCard';
+import BreathingCard, { type BreathingReport } from './BreathingCard';
 import HoursHeatmap from '../journey/HoursHeatmap';
 import { useAuthStore } from '../../stores/authStore';
 import {
@@ -18,14 +19,19 @@ import { Colors, Radii } from '../../theme';
 // Bubbles say things; cards DO things — breathe, watch, look at the map.
 
 interface StreamCardProps {
+  cardId: string;
   card: StreamCardData;
-  onBreathingDone: (from: number, to: number) => void;
+  onBreathingDone: (id: string, report: BreathingReport) => void;
 }
 
-export default function StreamCard({ card, onBreathingDone }: StreamCardProps) {
+export default function StreamCard({ cardId, card, onBreathingDone }: StreamCardProps) {
   switch (card.type) {
+    case 'feedback':
+      return <FeedbackCard id={cardId} draft={card} />;
     case 'breathing':
-      return <BreathingCard onDone={onBreathingDone} />;
+      return <BreathingCard onDone={(report) => onBreathingDone(cardId, report)} />;
+    case 'breathingResult':
+      return <CardShell title={card.title}><Text style={styles.sub}>{card.detail}</Text></CardShell>;
     case 'quote':
       return <QuoteCard quote={card.quote} cite={card.cite} />;
     case 'video':

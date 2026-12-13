@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   TextInput,
+  Alert,
   TouchableOpacity,
   Text,
   StyleSheet,
@@ -34,7 +35,10 @@ import { FeatureFlags } from '../../src/config';
 import { useSessionChat } from '../../src/hooks/useSessionChat';
 import { useEngagementEngine } from '../../src/services/engagementEngine';
 import { fetchUserProfile } from '../../src/services/profileBuilder';
-import { logEvent } from '../../src/services/eventService';
+import { feedbackCandidate } from '../../src/services/feedback';
+import { activeModule } from '../../src/modules/active';
+import type { BreathingReport } from '../../src/components/session/BreathingCard';
+import { logEvent, recordEvent } from '../../src/services/eventService';
 import { Colors } from '../../src/theme';
 
 const QL_EVENT: Record<Exclude<QuickLogKind, 'urge'>, string> = {
@@ -52,8 +56,7 @@ const QL_LABEL: Record<Exclude<QuickLogKind, 'urge'>, string> = {
 // Same client-side triggers as the web head's live mode: an urge flips
 // phase and leads with the Rule of Three (action before questions); a
 // journey question puts the map in the stream where BB can talk to it.
-const URGE_RE = /(urge|craving|about to (smoke|light)|need help|it'?s loud|want one)/i;
-const NOT_RESISTING_RE = /not (trying|resisting)/i;
+const { liveUrge: URGE_RE, notLive: NOT_RESISTING_RE } = activeModule;
 const JOURNEY_RE = /(how am i doing|journey|progress|show me|reflect)/i;
 
 // Tab order for the horizontal swipe (Phase 1a): left/right moves one view.
@@ -137,7 +140,9 @@ export default function SessionScreen() {
     }
     setHasGreeted(true);
 
-    fetchUserProfile(null).then((profile) => {
+    const owner = useAuthStore.getState().user?.id;
+    fetchUserProfile(owner ?? null).then((profile) => {
+      if (useAuthStore.getState().user?.id !== owner) return;
       setProfileSummary(profile.summary);
       setRecentHistory(profile.recentHistory);
     });
@@ -147,14 +152,22 @@ export default function SessionScreen() {
 
   const handleUserTurn = useCallback(
     (text: string) => {
-      if (URGE_RE.test(text) && !NOT_RESISTING_RE.test(text)) {
+      const mode = useSettingsStore.getState().developerMode;
+      const owner = useAuthStore.getState().user?.id;
+      const note = !mode && owner ? feedbackCandidate(text) : null;
+      if (!mode && URGE_RE.test(text) && !NOT_RESISTING_RE.test(text) &&
+          (!note || /\b(right now|about to smoke|having an urge)\b/i.test(text))) {
         setPhase('resistance');
         addCard({ type: 'breathing' });
-      } else if (JOURNEY_RE.test(text)) {
+      } else if (!mode && !note && JOURNEY_RE.test(text)) {
         addCard({ type: 'heatmap' });
         addCard({ type: 'records' });
       }
       sendMessage(text);
+      if (owner && note) {
+        setView('chat');
+        addCard({ type: 'feedback', owner, note, state: 'editing' });
+      }
     },
     [sendMessage, setPhase, addCard],
   );
@@ -172,25 +185,37 @@ export default function SessionScreen() {
     addCard({ type: 'breathing' });
   }, [addCard]);
 
-  // The wave was ridden out: receipt with the intensity delta, tell BB
-  // (hidden), and settle back into observation.
+  // Replace the interactive item before starting I/O. A virtualized list can
+  // remount old cards, so a disabled button in component state isn't enough.
   const handleBreathingDone = useCallback(
-    (from: number, to: number) => {
-      addReceipt('resisted', `urge ridden out · ${from}→${to}`);
-      if (userId) {
-        logEvent(userId, 'urge_resisted', {
-          source: 'one-conversation',
-          exercise: 'rule_of_three',
-          intensity_start: from,
-          intensity_end: to,
+    async (id: string, { before, after, outcome }: BreathingReport) => {
+      const state = useSessionStore.getState();
+      if (!state.messages.some((m) => m.id === id && m.card?.type === 'breathing')) return;
+      const ongoing = outcome === 'ongoing';
+      const title = outcome === 'skip' ? 'Exercise closed'
+        : ongoing ? 'Still feeling it' : 'Rode it out';
+      const rating = before === null && after === null ? ''
+        : 'Before ' + (before ?? 'unrated') + ' · After ' + (after ?? 'unrated') + ' · ';
+      const show = (detail: string) => useSessionStore.setState((current) => ({
+        messages: current.messages.map((m) => m.id === id
+          ? { ...m, card: { type: 'breathingResult' as const, title, detail } } : m),
+      }));
+      show(outcome === 'skip' ? 'No outcome recorded.' : rating + 'Saving…');
+      const anotherOpen = state.messages.some((m) => m.id !== id && m.card?.type === 'breathing');
+      if (!anotherOpen) setPhase(ongoing ? 'resistance' : 'observation');
+      if (outcome === 'skip') return;
+      const saved = userId && await recordEvent(userId,
+        activeModule.exerciseEvents[outcome], {
+          module_id: activeModule.id,
+          source: 'one-conversation', exercise: 'rule_of_three', outcome,
+          ...(before !== null && { intensity_start: before }),
+          ...(after !== null && { intensity_end: after }),
         });
-      }
-      sendMessage(
-        `[app event: I just rode out an urge with the Rule of Three — intensity ${from} down to ${to}. Acknowledge briefly, warmly; no homework.]`,
-      );
-      setPhase('observation');
+      if (useAuthStore.getState().user?.id !== userId) return;
+      show(rating + (saved ? 'Saved.' : 'Couldn’t confirm the save.') +
+        (ongoing ? ' We can keep talking. What’s happening right now?' : ''));
     },
-    [addReceipt, sendMessage, setPhase, userId],
+    [setPhase, userId],
   );
 
   // Dashboard CTAs re-enter the conversation carrying what the user was
@@ -212,24 +237,24 @@ export default function SessionScreen() {
   );
 
   const handleQuickLog = useCallback(
-    (kind: QuickLogKind) => {
+    async (kind: QuickLogKind) => {
       setView('chat');
       if (kind === 'urge') {
         handleUserTurn("I'm having an urge");
         return;
       }
-      addReceipt(kind, `${QL_LABEL[kind]} · quick log`);
-      if (userId) {
-        logEvent(userId, QL_EVENT[kind], { source: 'one-conversation', quick_log: true });
-        // A conscious decision to smoke implies a cigarette — same convention
-        // as the web head and the hub's radial menu.
-        if (kind === 'decision') {
-          logEvent(userId, 'cigarette', { source: 'one-conversation', quick_log: true });
-        }
+      const owner = userId;
+      const saved = owner && await recordEvent(owner, QL_EVENT[kind], {
+        module_id: activeModule.id, source: 'one-conversation', quick_log: true,
+      });
+      if ((useAuthStore.getState().user?.id ?? null) !== owner) return;
+      if (!saved) {
+        Alert.alert('Couldn’t confirm the save', 'Check your history before logging this again.');
+        return;
       }
-      sendMessage(`[app event: I just quick-logged "${QL_LABEL[kind]}". Acknowledge briefly, per my phase.]`);
+      addReceipt(kind, QL_LABEL[kind] + ' · quick log');
     },
-    [sendMessage, handleUserTurn, addReceipt, userId],
+    [handleUserTurn, addReceipt, userId],
   );
 
   const openChat = useCallback(() => setView('chat'), []);
@@ -259,11 +284,6 @@ export default function SessionScreen() {
   // control inside the animated header and a dev-dependent pager child.
   const developerMode = useSettingsStore((s) => s.developerMode);
   const setDeveloperMode = useSettingsStore((s) => s.setDeveloperMode);
-  const toggleDevMode = useCallback(() => {
-    Haptics.selectionAsync().catch(() => {});
-    setDeveloperMode(!developerMode);
-  }, [developerMode, setDeveloperMode]);
-
   // Phase 1a: horizontal swipe between views — a native PagerView, which is
   // built to page horizontally over vertically-scrolling children (a raw
   // Pan gesture loses the touch to the panes' own scroll recognizers).
@@ -298,6 +318,14 @@ export default function SessionScreen() {
       return next;
     });
   }, [switchMode]);
+
+  const toggleDevMode = useCallback(() => {
+    Haptics.selectionAsync().catch(() => {});
+    // A live voice room retains the capture mode from when it opened.
+    // Close it at the boundary so later personal speech stays out of Dev Mode.
+    if (audioOn) toggleAudio();
+    setDeveloperMode(!developerMode);
+  }, [developerMode, setDeveloperMode, audioOn, toggleAudio]);
 
   const handleVoiceError = useCallback((message: string) => {
     console.warn('[session] voice failed, falling back to text:', message);
