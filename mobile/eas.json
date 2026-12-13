@@ -59,7 +59,6 @@
         "EXPO_PUBLIC_DEV_URL": "https://battlebuddy.middleagedman.com",
         "EXPO_PUBLIC_SUPABASE_URL": "https://uxtotlcocpgicstzakqm.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_C55hnEM1zMxGquHHqA8p4w_yqSjFX9w",
-        "EXPO_PUBLIC_BB_CLIENT_TOKEN": "",
         "EXPO_PUBLIC_DEV_MODE_AVAILABLE": "1"
       }
     }
