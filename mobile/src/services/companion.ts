@@ -56,7 +56,7 @@ export function observations(catalog: CompanionModule, rows: BBEvent[], now: num
   return rows.flatMap(row => {
     const m = row?.metadata;
     const at = Date.parse(row?.occurred_at);
-    if (row?.event_type !== FEEDBACK || m?.module_id !== catalog.id ||
+    if (row?.event_type !== FEEDBACK || !m || m.module_id !== catalog.id ||
         m.module_version !== catalog.version || typeof m.helpful !== 'boolean' ||
         !Number.isFinite(at) || at > now || now - at > 28 * 86400000) return [];
     const moment = catalog.moments.find(item => item.id === m.moment_id);

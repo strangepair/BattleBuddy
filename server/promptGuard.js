@@ -25,7 +25,15 @@
 // leaves ~7 KB of headroom for deliberate, reviewed additions while staying
 // far from the 64 KB LiveKit dispatch cap (which the filled prompt — template
 // plus per-user context — must also clear).
+import { activeModule, moduleGuidance } from './companionModules.js';
+
 export const MAX_PROMPT_BYTES = 56 * 1024;
+
+// Count the packaged instructions too. Moving them out of the shared
+// persona must not create extra room in the voice dispatch budget.
+const templateBytes = (source) => Buffer.byteLength(
+  source.replace('{{module_guidance}}', () => moduleGuidance(activeModule)), 'utf-8'
+);
 
 // How much a single design-loop run may grow the prompt. Real rule changes
 // are replacements or tight additions; anything bigger than this in one
@@ -39,7 +47,7 @@ export const MAX_GROWTH_PER_RUN_BYTES = 2 * 1024;
  * @returns {{ok: boolean, bytes: number, violations: string[]}}
  */
 export function checkPromptSize(content, { previous = null } = {}) {
-  const bytes = Buffer.byteLength(content, 'utf-8');
+  const bytes = templateBytes(content);
   const violations = [];
 
   if (bytes > MAX_PROMPT_BYTES) {
@@ -49,7 +57,7 @@ export function checkPromptSize(content, { previous = null } = {}) {
   }
 
   if (previous != null) {
-    const growth = bytes - Buffer.byteLength(previous, 'utf-8');
+    const growth = bytes - templateBytes(previous);
     if (growth > MAX_GROWTH_PER_RUN_BYTES) {
       violations.push(
         `prompt grew ${growth} bytes in one run — exceeds the ${MAX_GROWTH_PER_RUN_BYTES}-byte per-run budget (see server/promptGuard.js)`

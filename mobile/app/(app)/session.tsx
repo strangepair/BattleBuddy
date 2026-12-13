@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   TextInput,
+  Alert,
   TouchableOpacity,
   Text,
   StyleSheet,
@@ -36,7 +37,7 @@ import { useEngagementEngine } from '../../src/services/engagementEngine';
 import { fetchUserProfile } from '../../src/services/profileBuilder';
 import { activeModule } from '../../src/modules/active';
 import type { BreathingReport } from '../../src/components/session/BreathingCard';
-import { logEvent, recordEvent } from '../../src/services/eventService';
+import { recordEvent } from '../../src/services/eventService';
 import { Colors } from '../../src/theme';
 
 const QL_EVENT: Record<Exclude<QuickLogKind, 'urge'>, string> = {
@@ -227,24 +228,24 @@ export default function SessionScreen() {
   );
 
   const handleQuickLog = useCallback(
-    (kind: QuickLogKind) => {
+    async (kind: QuickLogKind) => {
       setView('chat');
       if (kind === 'urge') {
         handleUserTurn("I'm having an urge");
         return;
       }
-      addReceipt(kind, `${QL_LABEL[kind]} · quick log`);
-      if (userId) {
-        logEvent(userId, QL_EVENT[kind], { source: 'one-conversation', quick_log: true });
-        // A conscious decision to smoke implies a cigarette — same convention
-        // as the web head and the hub's radial menu.
-        if (kind === 'decision') {
-          logEvent(userId, 'cigarette', { source: 'one-conversation', quick_log: true });
-        }
+      const owner = userId;
+      const saved = owner && await recordEvent(owner, QL_EVENT[kind], {
+        module_id: activeModule.id, source: 'one-conversation', quick_log: true,
+      });
+      if ((useAuthStore.getState().user?.id ?? null) !== owner) return;
+      if (!saved) {
+        Alert.alert('Couldn’t confirm the save', 'Check your history before logging this again.');
+        return;
       }
-      sendMessage(`[app event: I just quick-logged "${QL_LABEL[kind]}". Acknowledge briefly, per my phase.]`);
+      addReceipt(kind, QL_LABEL[kind] + ' · quick log');
     },
-    [sendMessage, handleUserTurn, addReceipt, userId],
+    [handleUserTurn, addReceipt, userId],
   );
 
   const openChat = useCallback(() => setView('chat'), []);

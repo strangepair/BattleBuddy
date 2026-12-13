@@ -7,11 +7,14 @@ export async function recordEvent(
   metadata: Record<string, unknown> = {},
   occurredAt?: string,
 ): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
   try {
     const token = await getAuthToken();
     if (!token) return null;
     const response = await fetch(`${ApiConfig.CHAT_URL}/events`, {
       method: 'POST',
+      signal: controller.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ userId, eventType, occurredAt: occurredAt || new Date().toISOString(), metadata }),
     });
@@ -22,6 +25,8 @@ export async function recordEvent(
   } catch (err) {
     console.warn('[eventService] Failed to log event:', err);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
