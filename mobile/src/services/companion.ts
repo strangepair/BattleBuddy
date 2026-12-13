@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiConfig } from '../config';
 import type { BBEvent } from './eventService';
@@ -30,7 +31,7 @@ export async function loadModule(moduleId: string): Promise<CompanionModule | nu
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 4000);
   try {
-    const response = await fetch(ApiConfig.CHAT_URL + '/companion/module', { signal: controller.signal });
+    const response = await buddyFetch(ApiConfig.CHAT_URL + '/companion/module', { signal: controller.signal });
     if (response.ok) {
       const catalog = await response.json();
       if (!isModule(catalog) || catalog.id !== moduleId) return null;

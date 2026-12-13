@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 import { ApiConfig } from '../config';
 
 type Handler = (payload: unknown) => void;
@@ -44,7 +45,7 @@ async function connect() {
   const url = `${ApiConfig.CHAT_URL}/subscribe?userId=${encodeURIComponent(userId)}`;
 
   try {
-    const response = await fetch(url, {
+    const response = await buddyFetch(url, {
       signal: abortController.signal,
       headers: { Accept: 'text/event-stream' },
     });

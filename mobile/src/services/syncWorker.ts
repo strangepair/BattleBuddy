@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 import { AppState, type AppStateStatus } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import {
@@ -22,7 +23,7 @@ function currentUserId(): string | null {
 }
 
 async function pushMessages(messages: LocalMessage[]): Promise<string[]> {
-  const res = await fetch(`${ApiConfig.CHAT_URL}/sync/messages`, {
+  const res = await buddyFetch(`${ApiConfig.CHAT_URL}/sync/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages, userId: currentUserId() }),
@@ -33,7 +34,7 @@ async function pushMessages(messages: LocalMessage[]): Promise<string[]> {
 }
 
 async function pushEvents(events: LocalCravingEvent[]): Promise<string[]> {
-  const res = await fetch(`${ApiConfig.CHAT_URL}/sync/events`, {
+  const res = await buddyFetch(`${ApiConfig.CHAT_URL}/sync/events`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ events, userId: currentUserId() }),

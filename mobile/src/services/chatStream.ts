@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 import { getAuthToken } from './supabase';
 import { ApiConfig } from '../config';
 
@@ -41,7 +42,7 @@ export async function streamChatTurn(
 
   try {
     const token = options.userId ? await getAuthToken() : null;
-    const res = await fetch(`${ApiConfig.CHAT_URL}/session/turn`, {
+    const res = await buddyFetch(`${ApiConfig.CHAT_URL}/session/turn`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
       body: JSON.stringify({

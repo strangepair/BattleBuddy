@@ -66,7 +66,7 @@ export const ApiConfig = {
   // App-identity token for server routes with no per-user auth of their own
   // (context/analyze, context/seed, context/session-outcome). Set via EAS
   // secret env var for builds — never commit the real value (public repo).
-  CLIENT_TOKEN: process.env.EXPO_PUBLIC_BB_CLIENT_TOKEN ?? '',
+  CLIENT_TOKEN: process.env.EXPO_PUBLIC_BB_PILOT === '1' ? '' : process.env.EXPO_PUBLIC_BB_CLIENT_TOKEN ?? '',
 
   // Developer-mode build pipeline control plane. Defaults to the same backend
   // as chat; split out so it can point elsewhere later without touching CHAT_URL.

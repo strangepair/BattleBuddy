@@ -1,3 +1,4 @@
+import { buddyFetch } from './buddyFetch';
 import { ApiConfig } from '../config';
 import type { SessionMessage, SessionOutcome } from '../stores/sessionStore';
 import { logEvent } from './eventService';
@@ -55,7 +56,7 @@ export async function recordOutcome(result: SessionResult): Promise<void> {
   // agent itself — sending again would double-count.
   if (result.finalize && result.mode !== 'voice' && nonEmpty.length >= 2) {
     try {
-      await fetch(`${ApiConfig.CHAT_URL}/context/analyze`, {
+      await buddyFetch(`${ApiConfig.CHAT_URL}/context/analyze`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -112,7 +113,7 @@ async function generateSessionReport(result: SessionResult, cravingEventId: stri
   console.warn(`[REPORT] Generating report from ${nonEmptyMessages.length} messages...`);
 
   try {
-    const res = await fetch(`${ApiConfig.CHAT_URL}/session/report`, {
+    const res = await buddyFetch(`${ApiConfig.CHAT_URL}/session/report`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -256,7 +257,7 @@ export async function recordSessionOutcome(
   ).catch(() => {});
 
   try {
-    await fetch(`${ApiConfig.CHAT_URL}/context/session-outcome`, {
+    await buddyFetch(`${ApiConfig.CHAT_URL}/context/session-outcome`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

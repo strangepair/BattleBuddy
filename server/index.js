@@ -1,3 +1,4 @@
+import { startPilotGateway } from './pilotGateway.js';
 process.on('uncaughtException', (err) => {
   console.error('[FATAL] Uncaught exception:', err.message);
   console.error(err.stack);
@@ -1391,6 +1392,12 @@ async function buildJourneyStats(userId, timezone) {
 }
 
 const server = createServer(async (req, res) => {
+  // Never serve a tunnel pointed directly at the private voice/admin port.
+  if (process.env.BB_PILOT_HOST && (req.headers['cf-ray'] || req.headers['cf-connecting-ip'] ||
+      req.headers.host?.split(':')[0] === process.env.BB_PILOT_HOST)) {
+    res.writeHead(403);
+    return res.end();
+  }
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS);
     return res.end();
@@ -4208,6 +4215,7 @@ const PORT = process.env.PORT || 3333;
 registerShutdownFlush({ anthropic: client, supabase, resolveUserId });
 
 server.listen(PORT, process.env.BB_BIND_ADDRESS || '0.0.0.0', () => {
+  startPilotGateway(supabase, PORT);
   console.log(`BattleBuddy API running on http://0.0.0.0:${PORT}`);
   console.log(`Vector store: ${isVectorConfigured() ? 'configured' : 'not configured (set SUPABASE_URL + SUPABASE_SERVICE_KEY)'}`);
   // Canonical fact cache (docs/12 PR 1). Nothing reads it on the hot path yet
