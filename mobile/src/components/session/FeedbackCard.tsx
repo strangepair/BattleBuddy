@@ -40,7 +40,7 @@ export default function FeedbackCard({ id, draft }: { id: string; draft: Draft }
       ) : (
         <>
           <Text style={styles.title}>Share an idea with development?</Text>
-          <Text style={styles.detail}>Only the note below goes to the team. Edit out anything personal.</Text>
+          <Text style={styles.detail}>Review the note before sharing. Your chat history won’t be attached.</Text>
           <TextInput accessibilityLabel="Feedback note" multiline editable={!sending}
             style={styles.input} value={draft.note} maxLength={1600}
             onChangeText={note => update({ note, state: 'editing' })} />

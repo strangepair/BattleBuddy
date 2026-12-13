@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import FeedbackCard from './FeedbackCard';
-import BreathingCard from './BreathingCard';
+import BreathingCard, { type BreathingReport } from './BreathingCard';
 import HoursHeatmap from '../journey/HoursHeatmap';
 import { useAuthStore } from '../../stores/authStore';
 import {
@@ -17,8 +17,6 @@ import { Colors, Radii } from '../../theme';
 
 // Renders the agent-presented inline cards of the One Conversation stream.
 // Bubbles say things; cards DO things — breathe, watch, look at the map.
-
-import type { BreathingReport } from './BreathingCard';
 
 interface StreamCardProps {
   cardId: string;

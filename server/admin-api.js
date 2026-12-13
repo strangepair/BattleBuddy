@@ -58,6 +58,7 @@ function saveDesignLoopResult(data) {
 // per turn, and .replace() silently no-ops on a missing placeholder, so losing
 // {{profile}} would quietly erase the agent's memory of the user.
 const REQUIRED_PLACEHOLDERS = [
+  '{{module_guidance}}', '{{promoted_memories}}', '{{session_memory}}',
   '{{current_goal}}', '{{profile}}', '{{trigger_context}}', '{{recent_history}}',
   '{{life_architecture}}', '{{session_context}}', '{{relevant_memories}}',
 ];

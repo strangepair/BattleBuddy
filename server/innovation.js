@@ -25,7 +25,7 @@ export async function handleInnovation(req, res, { CORS, supabase, checkAdminSec
   try {
     if (url.pathname === '/companion/feedback' && req.method === 'POST') {
       const body = await readBody(req);
-      if (!uuid.test(body?.userId) || typeof body.note !== 'string' ||
+      if (typeof body?.userId !== 'string' || !uuid.test(body.userId) || typeof body.note !== 'string' ||
           !body.note.trim() || body.note.length > 1600 ||
           typeof body.clientKey !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(body.clientKey)) {
         return error(400, 'Invalid note');
@@ -50,7 +50,7 @@ export async function handleInnovation(req, res, { CORS, supabase, checkAdminSec
     if (!checkAdminSecret(req)) return error(401, 'Unauthorized');
     if (req.method === 'PATCH') {
       const body = await readBody(req);
-      if (!uuid.test(body?.id) || !stages.has(body.state) ||
+      if (typeof body?.id !== 'string' || !uuid.test(body.id) || !stages.has(body.state) ||
           (body.requestId !== null && !uuid.test(body.requestId))) return error(400, 'Invalid update');
       const result = await supabase.from('product_feedback')
         .update({ state: body.state, request_id: body.requestId, updated_at: new Date().toISOString() })

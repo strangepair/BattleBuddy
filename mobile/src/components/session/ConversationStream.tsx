@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import Markdown from 'react-native-markdown-display';
+import type { BreathingReport } from './BreathingCard';
 import StreamCard from './StreamCard';
 import { useSessionStore, type SessionMessage } from '../../stores/sessionStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -8,8 +9,6 @@ import { Colors, Spacing } from '../../theme';
 
 // The One Conversation stream: message bubbles, quick-log receipts, phase
 // banners, and agent-presented inline cards, all in one ordered list.
-
-import type { BreathingReport } from './BreathingCard';
 
 interface ConversationStreamProps {
   onBreathingDone: (id: string, report: BreathingReport) => void;
