@@ -105,7 +105,8 @@ export default function VoiceSession({ muted, onAudioLevel, onError, onVoiceFail
         await AudioSession.startAudioSession();
         await AudioSession.setAppleAudioConfiguration({ audioCategory: 'playAndRecord' });
         const state = useSessionStore.getState();
-        const hasHistory = state.messages.some((m) => m.content.length > 0);
+        const prior = state.getMessagesForApi();
+        const hasHistory = prior.length > 0;
         const activeSessionId = state.sessionId;
         const identity = useAuthStore.getState().user?.id;
         const authorization = identity ? await getAuthToken() : null;
@@ -124,8 +125,7 @@ export default function VoiceSession({ muted, onAudioLevel, onError, onVoiceFail
             recentHistory: state.recentHistory,
             triggerContext: state.triggerContext,
             priorMessages: hasHistory
-              ? state.messages
-                  .filter((m) => m.content.length > 0)
+              ? prior
                   .slice(-10)
                   .map((m) => `${m.role === 'user' ? 'User' : 'BattleBuddy'}: ${m.content}`)
                   .join('\n')

@@ -85,7 +85,7 @@ export default function AppLayout() {
       if (nextState === 'background' || nextState === 'inactive') {
         const session = useSessionStore.getState();
         if (session.isActive && session.messages.length >= 2) {
-          const nonEmpty = session.messages.filter(m => m.content.length > 0);
+          const nonEmpty = session.messages.filter(m => !m.developerTurn && m.content.length > 0);
           if (nonEmpty.length >= 2) {
             import('../../src/services/outcomeRecorder').then(({ recordOutcome }) => {
               recordOutcome({
@@ -97,7 +97,7 @@ export default function AppLayout() {
                 startedAt: session.startedAt || Date.now(),
                 endedAt: Date.now(),
                 triggerContext: session.triggerContext,
-                messages: session.messages,
+                messages: nonEmpty,
                 intensityStart: null,
                 intensityEnd: null,
               });

@@ -7,6 +7,7 @@ import {
   insertCravingEvent,
   updateCravingEvent,
 } from '../services/localDb';
+import { useSettingsStore } from './settingsStore';
 import { scopedKey } from '../services/scopedStorage';
 
 const PERSIST_KEYS = {
@@ -29,6 +30,7 @@ export type SessionMode = 'text' | 'voice' | 'idle';
 export type ReceiptType = 'resisted' | 'cigarette' | 'decision' | 'urge';
 
 export type StreamCardData =
+  | { type: 'feedback'; owner: string; note: string; state: 'editing' | 'sending' | 'error' | 'sent' | 'previous' }
   | { type: 'breathing' }
   | { type: 'breathingResult'; title: string; detail: string }
   | { type: 'quote'; quote: string; cite: string }
@@ -37,6 +39,7 @@ export type StreamCardData =
   | { type: 'records' };
 
 export interface SessionMessage {
+  developerTurn?: boolean;
   id: string;
   role: 'user' | 'assistant';
   content: string;
@@ -166,7 +169,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   endSession: () => {
     const current = get();
-    const nonEmpty = current.messages.filter(m => m.content.length > 0);
+    const nonEmpty = current.messages.filter(m => !m.developerTurn && m.content.length > 0);
 
     if (current.sessionId) {
       updateCravingEvent(current.sessionId, { ended_at: Date.now() }).catch(() => {});
@@ -196,7 +199,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           startedAt: current.startedAt || Date.now(),
           endedAt: Date.now(),
           triggerContext: current.triggerContext,
-          messages: current.messages,
+          messages: nonEmpty,
           intensityStart: null,
           intensityEnd: null,
           finalize: true,
@@ -231,6 +234,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const msg: SessionMessage = {
       id: nextId(),
       role: 'user',
+      developerTurn: useSettingsStore.getState().developerMode,
       content,
       mode,
       timestamp: Date.now(),
@@ -255,6 +259,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const msg: SessionMessage = {
       id,
       role: 'assistant',
+      developerTurn: useSettingsStore.getState().developerMode,
       content: '',
       mode,
       timestamp: Date.now(),
@@ -355,8 +360,17 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   getMessagesForApi: () => {
-    return get()
-      .messages.filter((m) => m.content.length > 0)
+    const developer = useSettingsStore.getState().developerMode;
+    const turns = get().messages.filter(m => m.content.length > 0);
+    // A new Dev Mode segment must never replay earlier companion messages
+    // into the automatic build intake. Ordinary chat keeps its own history.
+    let start = 0;
+    if (developer) {
+      for (let i = turns.length - 1; i >= 0; i--) {
+        if (!turns[i].developerTurn) { start = i + 1; break; }
+      }
+    }
+    return turns.slice(start).filter(m => Boolean(m.developerTurn) === developer)
       .map((m) => ({ role: m.role, content: m.content }));
   },
 }));

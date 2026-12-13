@@ -35,6 +35,7 @@ import { FeatureFlags } from '../../src/config';
 import { useSessionChat } from '../../src/hooks/useSessionChat';
 import { useEngagementEngine } from '../../src/services/engagementEngine';
 import { fetchUserProfile } from '../../src/services/profileBuilder';
+import { feedbackCandidate } from '../../src/services/feedback';
 import { activeModule } from '../../src/modules/active';
 import type { BreathingReport } from '../../src/components/session/BreathingCard';
 import { recordEvent } from '../../src/services/eventService';
@@ -151,14 +152,22 @@ export default function SessionScreen() {
 
   const handleUserTurn = useCallback(
     (text: string) => {
-      if (URGE_RE.test(text) && !NOT_RESISTING_RE.test(text)) {
+      const mode = useSettingsStore.getState().developerMode;
+      const owner = useAuthStore.getState().user?.id;
+      const note = !mode && owner ? feedbackCandidate(text) : null;
+      if (!mode && URGE_RE.test(text) && !NOT_RESISTING_RE.test(text) &&
+          (!note || /\b(right now|about to smoke|having an urge)\b/i.test(text))) {
         setPhase('resistance');
         addCard({ type: 'breathing' });
-      } else if (JOURNEY_RE.test(text)) {
+      } else if (!mode && !note && JOURNEY_RE.test(text)) {
         addCard({ type: 'heatmap' });
         addCard({ type: 'records' });
       }
       sendMessage(text);
+      if (owner && note) {
+        setView('chat');
+        addCard({ type: 'feedback', owner, note, state: 'editing' });
+      }
     },
     [sendMessage, setPhase, addCard],
   );
@@ -275,11 +284,6 @@ export default function SessionScreen() {
   // control inside the animated header and a dev-dependent pager child.
   const developerMode = useSettingsStore((s) => s.developerMode);
   const setDeveloperMode = useSettingsStore((s) => s.setDeveloperMode);
-  const toggleDevMode = useCallback(() => {
-    Haptics.selectionAsync().catch(() => {});
-    setDeveloperMode(!developerMode);
-  }, [developerMode, setDeveloperMode]);
-
   // Phase 1a: horizontal swipe between views — a native PagerView, which is
   // built to page horizontally over vertically-scrolling children (a raw
   // Pan gesture loses the touch to the panes' own scroll recognizers).
@@ -314,6 +318,14 @@ export default function SessionScreen() {
       return next;
     });
   }, [switchMode]);
+
+  const toggleDevMode = useCallback(() => {
+    Haptics.selectionAsync().catch(() => {});
+    // A live voice room retains the capture mode from when it opened.
+    // Close it at the boundary so later personal speech stays out of Dev Mode.
+    if (audioOn) toggleAudio();
+    setDeveloperMode(!developerMode);
+  }, [developerMode, setDeveloperMode, audioOn, toggleAudio]);
 
   const handleVoiceError = useCallback((message: string) => {
     console.warn('[session] voice failed, falling back to text:', message);

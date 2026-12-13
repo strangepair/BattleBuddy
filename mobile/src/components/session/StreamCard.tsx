@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import FeedbackCard from './FeedbackCard';
 import BreathingCard from './BreathingCard';
 import HoursHeatmap from '../journey/HoursHeatmap';
 import { useAuthStore } from '../../stores/authStore';
@@ -27,6 +28,8 @@ interface StreamCardProps {
 
 export default function StreamCard({ cardId, card, onBreathingDone }: StreamCardProps) {
   switch (card.type) {
+    case 'feedback':
+      return <FeedbackCard id={cardId} draft={card} />;
     case 'breathing':
       return <BreathingCard onDone={(report) => onBreathingDone(cardId, report)} />;
     case 'breathingResult':

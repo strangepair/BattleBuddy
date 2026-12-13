@@ -26,7 +26,7 @@ export function checkDevModeToolResult(toolUseId, requestContext = {}) {
       dev_mode: on,
       meaning: on
         ? 'Developer mode is ON: this conversation is a developer session. It is being captured into the dev pipeline as product requests; feature/PR/build asks are pipeline input.'
-        : 'Developer mode is OFF: this is a normal BattleBuddy companion conversation. If the user wants to create a PR or file a build request, tell them to flip the DEV toggle on the chat screen first — nothing is captured while it is off.',
+        : 'Developer mode is OFF: this is a normal BattleBuddy companion conversation. If the user wants to create a PR or file a build request, tell them to flip the DEV toggle on the chat screen first — no build is requested while it is off. A separate feedback note goes to human review only when the user shares it.',
     }),
   };
 }
@@ -44,6 +44,7 @@ export function devModeStatusBlock(devMode) {
   return (
     '\n\n## Developer mode status\n' +
     `Developer mode is ${on ? 'ON' : 'OFF'} for this turn — the live value of the chat screen's DEV toggle, sent with this request. ` +
-    'This overrides anything earlier in the conversation that says otherwise; check_dev_mode reports this same live value.'
+    'This overrides anything earlier in the conversation that says otherwise; check_dev_mode reports this same live value.' +
+    (on ? '' : ' Discuss improvements naturally. A suggestion can be explored here without switching modes. The mobile app may offer a separate editable note for the development inbox. Never claim it was sent or that a build started. Do not suggest the toggle for ordinary feedback.')
   );
 }

@@ -51,6 +51,13 @@ function uidOf(deps, userId) {
 }
 
 function meaningful(messages) {
+  // With companion history excluded, a complete one-turn directive can
+  // arrive on its own. Keep greetings and control markers out of intake.
+  if (Array.isArray(messages) && messages.length === 1) {
+    const [only] = messages;
+    return only.role === 'user' &&
+      /\b(add|fix|change|remove|show|replace|support|improve|build|update|restore|allow|implement|move|make|let)\b.{5,}/i.test(only.content);
+  }
   return Array.isArray(messages)
     && messages.length >= 2
     && messages.some((m) => m?.role === 'user' && String(m.content || '').trim());
