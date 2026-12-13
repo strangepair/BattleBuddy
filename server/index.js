@@ -1752,7 +1752,7 @@ const server = createServer(async (req, res) => {
           devMode: devMode === true,
           ...(clientSessionId ? { sessionId: clientSessionId } : {}),
         });
-        await agentDispatch.createDispatch(roomName, 'battlebuddy', {
+        await agentDispatch.createDispatch(roomName, process.env.BB_AGENT_NAME || 'battlebuddy', {
           metadata: dispatchMetadata,
         });
         console.log(`Dispatched agent to room: ${roomName} (user: ${userName}, metadata ${dispatchMetadata.length} bytes)`);
@@ -4209,7 +4209,7 @@ const PORT = process.env.PORT || 3333;
 // capture segments before exiting so the swap can't eat a dev session.
 registerShutdownFlush({ anthropic: client, supabase, resolveUserId });
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, process.env.BB_BIND_ADDRESS || '0.0.0.0', () => {
   console.log(`BattleBuddy API running on http://0.0.0.0:${PORT}`);
   console.log(`Vector store: ${isVectorConfigured() ? 'configured' : 'not configured (set SUPABASE_URL + SUPABASE_SERVICE_KEY)'}`);
   // Canonical fact cache (docs/12 PR 1). Nothing reads it on the hot path yet

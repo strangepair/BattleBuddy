@@ -410,7 +410,7 @@ server = AgentServer()
 
 
 
-@server.rtc_session(agent_name="battlebuddy")
+@server.rtc_session(agent_name=os.environ.get("BB_AGENT_NAME") or "battlebuddy")
 async def battlebuddy_session(ctx: agents.JobContext):
     dispatch_meta = {}
     try:
